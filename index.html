@@ -1,20 +1,55 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pacific Rush • Highway 101</title>
-<link rel="stylesheet" href="style.css">
-<canvas></canvas>
-<div id="menu">
-<main>
-<div class="tag"><i></i> CALIFORNIA &nbsp; / &nbsp; HWY 101</div>
-<h1>PACIFIC<br><span>RUSH</span></h1>
-<button id="start">START RACE <b>❯❯</b></button>
-<div class="enter">OR PRESS <strong>ENTER</strong></div>
-</main>
-<footer><div><kbd>←</kbd><kbd>→</kbd> Steer</div><div><kbd>↑</kbd> Accelerate</div><div><kbd>↓</kbd> Brake</div><div><kbd>Esc</kbd> Pause</div></footer>
-</div>
-<button id="sound" aria-label="Toggle sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M15 8q4 4 0 8M18 5q7 7 0 14"/></svg></button>
-<section hidden><small></small><h2></h2><p></p><button id="resume"></button><div class="enter">R &nbsp; RESTART &nbsp; / &nbsp; M &nbsp; MENU</div></section>
-<script src="game.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pacific Rush • Highway 101</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+  <canvas></canvas>
+  <div id="menu">
+    <main>
+      <div class="tag"><i></i> CALIFORNIA &nbsp; / &nbsp; HWY 101</div>
+      <h1>PACIFIC<br /><span>RUSH</span></h1>
+      <button id="start">START RACE <b>❯❯</b></button>
+      <div class="enter">OR PRESS <strong>ENTER</strong></div>
+      <div class="links">
+        <button id="settings">Settings</button
+        ><button id="scores">Hot times</button
+        ><button id="daily">Daily run</button>
+      </div>
+    </main>
+    <footer>
+      <div><kbd>←</kbd><kbd>→</kbd> Steer</div>
+      <div><kbd>↑</kbd> Accelerate</div>
+      <div><kbd>↓</kbd> Brake</div>
+      <div><kbd>Esc</kbd> Pause</div>
+    </footer>
+  </div>
+  <button id="sound" aria-label="Toggle sound">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3Z" />
+      <path id="waves" d="M15 8q4 4 0 8M18 5q7 7 0 14" />
+    </svg>
+  </button>
+  <div id="hud" hidden>
+    <div id="rank"></div>
+    <div id="clock"></div>
+    <div id="route"></div>
+    <div id="banner"></div>
+    <div id="speed"></div>
+    <div id="power"></div>
+    <div id="radio"></div>
+    <button id="pause" aria-label="Pause">Ⅱ</button>
+    <div id="touch">
+      <button data-key="ArrowLeft">◀</button
+      ><button data-key="ArrowRight">▶</button>
+      <button data-key="ArrowDown">Brake</button
+      ><button data-key="Space">Drift</button
+      ><button data-key="ShiftLeft">Boost</button
+      ><button data-key="ArrowUp">Gas</button>
+    </div>
+  </div>
+  <section hidden></section>
+  <script src="sim.js"></script>
+  <script type="module" src="game.js"></script>
 </html>

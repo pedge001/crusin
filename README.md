@@ -1,16 +1,31 @@
-# Pacific Rush
+# Pacific Rush • Highway 101
 
-Run npm start with Node 18 or later. Open http://localhost:3000 in a desktop browser. All assets are local and no dependencies are required.
+Race a red sports sedan against nine rivals and the clock on an original, compressed 12 km route. Start at the Four Level Interchange in Los Angeles and reach Gaviota Pass after dark. Finish within the time limit to win. Place first in under 3:40 for gold. The route has five extensions, 65 seconds to start and 255 seconds total. The daily variant increases traffic and changes the lane seed at midnight UTC.
 
-## Railway
+## Run
 
-Push the extracted project to GitHub and choose Deploy from GitHub repo in Railway. The service runs npm start and reads PORT automatically. Generate a domain under Networking.
+Use Node 18 or newer. Run `npm start` and open http://localhost:3000 in a WebGL 2 browser. Run `npm test` for a deterministic route and replay check. No runtime packages or build step are required.
 
-## Racing
+## Controls
 
-Press Enter to start. Hold Up to accelerate, Left and Right to steer, and Down to brake. WASD also works. Escape pauses, Enter resumes, R restarts, and M returns to the title. The speaker button toggles audio.
+- Steer with arrows or WASD. Double tap gas for a short burst. Hold Space while steering to drift. Shift spends boost. Close passes, truck drafting, jumps, drifting and checkpoints replenish it.
+- C cycles chase, high and in-car views. Hold B to look back. R and T change the radio. M toggles sound. Esc pauses. Hold Backspace to restart.
+- Standard gamepad uses left stick or D-pad, RT gas, LT brake, A drift, X boost, Y camera, bumpers radio, right stick click look back, Start pause and held Select restart.
+- Touch uses on-screen buttons and defaults to auto gas. Tap speed for camera or the station name for music. Enable tilt in the pre-race menu over HTTPS on a supported phone. Landscape is recommended.
+- Use the high view before the bridge jump. Stay above 90 mph. Wide yellow shoulders marked CUT give a temporary speed advantage.
+- Settings include assisted steering, extra time, contrast choices, reduced motion, captions and audio levels. Strong steering, assisted braking and extended time have their own leaderboard class.
 
-Drive 7.2 km in four stages. Each intermediate checkpoint adds 31 seconds. Avoid traffic and stay on the pavement to maintain speed. Best times are stored in your browser.
+## Hosting
+
+GitHub Pages can serve the root directory directly. Scores and the best ghost stay in browser storage on Pages. Keep the .nojekyll file. A score on one origin does not transfer to another.
+
+Railway runs `npm start` using PORT. Generate a domain and mount a persistent Railway volume at `/data` before sharing the leaderboard. The app uses RAILWAY_VOLUME_MOUNT_PATH, then DATA_DIR, then .data. Without a volume, redeployment may reset scores. Use one replica for the JSON file store. Play on the Railway domain to see shared scores. This build does not connect a GitHub Pages site to a separate Railway API.
+
+Submitting three initials sends the run inputs and settings to the same-origin Node server. It replays the run, filters initials and retains the ten fastest entries per class (initials, ticks and input hash). No accounts or analytics. Daily times use UTC. This lightweight verifier is for friendly competition and does not detect bots.
+
+## Assets
+
+The title illustration was generated for Pacific Rush. Vehicles, scenery and music use procedural geometry and Web Audio. Announcer speech depends on available browser voices. Font licenses and Three.js license accompany the assets. The bundled engine.js contains Three.js 0.180.0. To rebuild it after changing src/engine.js, install three@0.180.0 and esbuild locally, then run `npx esbuild src/engine.js --minify --bundle --format=esm --outfile=engine.js`.
 
 ## Play online
 

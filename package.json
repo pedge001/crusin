@@ -1,1 +1,12 @@
-{"name":"pacific-rush","version":"1.0.0","private":true,"scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
+{
+  "name": "pacific-rush",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/collisions.js && node test/race.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

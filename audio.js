@@ -1,0 +1,135 @@
+export const stations = [
+  "The Blitz • Surf",
+  "Neon Wave FM",
+  "Lowrider • Funk",
+  "Radio off",
+];
+let echo,
+  ac,
+  music,
+  fx,
+  engine,
+  motor,
+  station = 0,
+  beat = 0,
+  next = 0,
+  muted = false,
+  options;
+export function startAudio(o) {
+  options = o;
+  if (!window.AudioContext) return;
+  if (!ac) {
+    ac = new AudioContext();
+    music = ac.createGain();
+    fx = ac.createGain();
+    engine = ac.createGain();
+    music.connect(ac.destination);
+    fx.connect(ac.destination);
+    engine.connect(fx);
+    engine.gain.value = 0;
+    const delay = ac.createDelay();
+    delay.delayTime.value = 0.16;
+    echo = ac.createGain();
+    echo.gain.value = 0;
+    fx.connect(delay);
+    delay.connect(echo);
+    echo.connect(ac.destination);
+    echo.connect(delay);
+    motor = ac.createOscillator();
+    motor.type = "triangle";
+    motor.connect(engine);
+    motor.start();
+    setInterval(sequence, 40);
+  }
+  ac.resume();
+  mix();
+}
+export function mix(id = station, mute = muted) {
+  muted = mute;
+  if (station !== id) {
+    station = id;
+    beat = 0;
+    next = 0;
+  }
+  if (!ac) return;
+  const level = muted ? 0 : options.master / 100;
+  music.gain.value = (level * options.music) / 100;
+  fx.gain.value = (level * options.fx) / 100;
+  if (mute) window.speechSynthesis?.cancel();
+}
+function tone(hz, duration, type, vol, time, out, end) {
+  const note = ac.createOscillator(),
+    env = ac.createGain();
+  note.type = type;
+  note.frequency.value = hz;
+  if (end) note.frequency.exponentialRampToValueAtTime(end, time + duration);
+  env.gain.setValueAtTime(0.0001, time);
+  env.gain.linearRampToValueAtTime(vol, time + 0.008);
+  env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+  note.connect(env);
+  env.connect(out);
+  note.start(time);
+  note.stop(time + duration);
+}
+function sequence() {
+  if (station === 3 || muted) return;
+  if (next < ac.currentTime) next = ac.currentTime + 0.01;
+  while (next < ac.currentTime + 0.12) {
+    let i = beat % 16,
+      bar = Math.floor(beat / 16);
+    let chord = [
+      [0, 5, 0, 7, 5, 0, 7, 5],
+      [0, 3, -2, 5, 0, 7, 3, -2],
+      [0, 0, 5, 3],
+    ][station];
+    let base = [82, 65, 55][station] * 2 ** (chord[bar % chord.length] / 12);
+    if (i % 4 === 0) tone(145, 0.18, "sine", 0.32, next, music, 38);
+    if (i % 8 === 4) tone(235, 0.105, "triangle", 0.15, next, music, 93);
+    if (i % 2 === 0) tone(5900, 0.045, "square", 0.016, next, music, 3200);
+    if ([0, 3, 6, 8, 10, 13].includes(i))
+      tone(base * (i === 6 ? 2 : 1), 0.29, "triangle", 0.24, next, music);
+    if (i % 2 === station % 2 || i === 7) {
+      let scale = [
+        [0, 4, 7, 9, 12, 16, 14],
+        [0, 3, 7, 10, 12, 15, 19],
+        [0, 3, 5, 7, 10, 12, 15],
+      ][station];
+      let f =
+        base * 4 * 2 ** (scale[(i + bar * 3 + Math.floor(bar / 4)) % 7] / 12);
+      tone(
+        f,
+        station === 1 ? 0.48 : 0.19,
+        ["triangle", "sawtooth", "square"][station],
+        [0.13, 0.04, 0.037][station],
+        next,
+        music,
+      );
+    }
+    beat++;
+    next += 15 / [148, 114, 99][station];
+  }
+}
+export function cue(hz = 640, d = 0.32, end = hz) {
+  if (ac) tone(hz, d, "triangle", 0.4, ac.currentTime, fx, end);
+}
+export function speak(text) {
+  if (muted || !options?.voice || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const line = new SpeechSynthesisUtterance(text);
+  line.volume = (options.voice * options.master) / 10000;
+  line.rate = 1.22;
+  speechSynthesis.speak(line);
+}
+export function rev(g) {
+  if (!ac) return;
+  const tunnel = g?.s > 11700 && g.s < 11830;
+  echo.gain.setTargetAtTime(tunnel && !muted ? 0.4 : 0, ac.currentTime, 0.06);
+  motor.frequency.value = g ? 43 + (g.v % 16) * 4 + g.v * 0.75 : 40;
+  engine.gain.setTargetAtTime(
+    g ? (tunnel ? 0.36 : 0.17) : 0,
+    ac.currentTime,
+    0.05,
+  );
+  if (g?.slide && g.t % 5 === 0) cue(1140, 0.12, 740);
+  if (g?.nitro && g.t % 9 === 0) cue(188, 0.23, 660);
+}
