@@ -5,14 +5,26 @@ document.querySelector("#menu").before(canvas);
 const ctx = canvas.getContext("2d");
 export function weatherFX(g, R) {
   if (!ctx) return;
-  const climate = R.vegasTrack || R.canyonTrack ? R.weather(g) : {};
+  const climate = R.seeded || R.canyonTrack ? R.weather(g) : {};
   const flakes = climate.snow && !R.tunnelAt(g.s);
   const dust = climate.dust || climate.wind;
   const speed = g.nitro && !g.opts.motion;
   const rain =
-    (R.vegasTrack ? climate.rain : !R.canyonTrack && g.s < 1400) &&
+    (R.seeded ? climate.rain : !R.canyonTrack && g.s < 1400) &&
     !g.opts.reducedWeather;
-  canvas.hidden = !(dust || flakes || speed || rain);
+  const mist = R.pnwTrack
+    ? Math.max(
+        climate.fog * (g.opts.lightFog ? 0.09 : 0.33),
+        g.opts.reducedWeather
+          ? 0
+          : climate.falls
+            ? 0.24
+            : climate.rain
+              ? g.nw.spray / 190
+              : 0,
+      )
+    : 0;
+  canvas.hidden = !(mist || dust || flakes || speed || rain);
   if (canvas.hidden) return;
   const h = 600,
     w = Math.round((innerWidth / innerHeight) * h);
@@ -22,6 +34,18 @@ export function weatherFX(g, R) {
   }
   ctx.clearRect(0, 0, w, h);
   const t = g.opts.motion ? 0 : g.t / 60;
+  ctx.globalAlpha = 1;
+  if (mist) {
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "#dfedf000");
+    grad.addColorStop(0.4, "#dce7e8");
+    grad.addColorStop(0.8, "#dfedf000");
+    ctx.save();
+    ctx.globalAlpha = mist;
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
   if (dust) {
     const gradient = ctx.createLinearGradient(0, 0, 0, h);
     gradient.addColorStop(0, "#ffba6500");
@@ -32,7 +56,10 @@ export function weatherFX(g, R) {
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, w, h);
   }
-  const count = (flakes ? 330 : 210) * (g.opts.reducedWeather ? 0.2 : 1);
+  const count =
+    !rain && !speed && !dust && !flakes
+      ? 0
+      : (flakes ? 330 : 210) * (g.opts.reducedWeather ? 0.2 : 1);
   ctx.lineCap = "round";
   for (let i = 0; i < count; i++) {
     const u = (i * 0.61803 + t * (dust ? 0.67 : 0.046)) % 1;
@@ -90,4 +117,13 @@ export function weatherFX(g, R) {
     }
   }
   ctx.globalAlpha = 1;
+  if (R.pnwTrack && rain && g.opts.wiper && !g.opts.motion) {
+    ctx.save();
+    ctx.translate(w * 0.5, h);
+    ctx.rotate(1.22 * Math.sin(t * 3));
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = "#151d26";
+    ctx.fillRect(-3, -h * 0.85, 6, h * 0.85);
+    ctx.restore();
+  }
 }

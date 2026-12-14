@@ -1,10 +1,10 @@
 {
   "name": "pacific-rush",
-  "version": "4.0.0",
+  "version": "4.2.0",
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test/start.js && node test/collisions.js && node test/race.js && node test/canyon.js && node test/vegas.js && node test/impacts.js && node test/garage.js && node test/pwa.js"
+    "test": "node test/start.js && node test/rivals.js && node test/collisions.js && node test/race.js && node test/canyon.js && node test/vegas.js && node test/pnw.js && node test/impacts.js && node test/garage.js && node test/pwa.js"
   },
   "engines": {
     "node": ">=18"

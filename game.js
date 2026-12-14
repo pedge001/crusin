@@ -1,4 +1,4 @@
-import { weatherFX } from "./weather.js?v=rush40";
+import { weatherFX } from "./weather.js?v=rush42";
 import {
   impactSound,
   startAudio,
@@ -7,7 +7,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush40";
+} from "./audio.js?v=rush42";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -29,6 +29,10 @@ let opts = {
   quality: "auto",
   preview: true,
   reducedWeather: reduced,
+  softTunnel: true,
+  lightFog: false,
+  wiper: false,
+  bridgeClock: false,
   bright: false,
   early: false,
   cones: false,
@@ -121,9 +125,11 @@ function toggleMute() {
 }
 $("#sound").onclick = toggleMute;
 function stationName() {
-  return R.vegasTrack
-    ? ["Mojave Surf", "Neon Nights FM", "Jackpot Funk", "Radio off"][station]
-    : stations[station];
+  return R.pnwTrack
+    ? ["Coast Fog Radio", "Evergreen FM", "Sound City", "Radio off"][station]
+    : R.vegasTrack
+      ? ["Mojave Surf", "Neon Nights FM", "Jackpot Funk", "Radio off"][station]
+      : stations[station];
 }
 function radio(dir = 1) {
   station = (station + dir + 4) % 4;
@@ -142,6 +148,10 @@ function settings() {
     ["easy", "Extra time (+30%)"],
     ["preview", "Turn preview"],
     ["reducedWeather", "Reduce weather"],
+    ["softTunnel", "Soften tunnel light changes"],
+    ["bridgeClock", "Always show bridge timer"],
+    ["wiper", "Rainforest windshield wiper"],
+    ["lightFog", "Reduce fog"],
     ["bright", "Brighter nights"],
     ["early", "Early storm and crossing alerts"],
     ["softNeon", "Reduce neon glow"],
@@ -211,6 +221,9 @@ function settings() {
         "quietStreets",
         "quality",
         "bright",
+        "softTunnel",
+        "wiper",
+        "lightFog",
         "reducedWeather",
         "flash",
         "motion",
@@ -235,14 +248,16 @@ function layout() {
     ({ cyan: "safe", rose: "safe2", white: "safe3" }[opts.palette] || "");
   $("#touch").className = opts.one ? "one" : "";
 }
-const tracksById = [Rush, Rush.canyon, Rush.vegas];
+const tracksById = [Rush, Rush.canyon, Rush.vegas, Rush.pnw];
 let R = tracksById.find((r) => r.id === read("lastTrack", "coast")) || Rush;
 function trackName(track = R) {
-  return track.vegasTrack
-    ? "Vegas Run"
-    : track === Rush
-      ? "Highway 101"
-      : "Grand Canyon Run";
+  return track.pnwTrack
+    ? "Rainforest Run"
+    : track.vegasTrack
+      ? "Vegas Run"
+      : track === Rush
+        ? "Highway 101"
+        : "Grand Canyon Run";
 }
 function challenge(track) {
   return track === Rush
@@ -316,15 +331,17 @@ function tracks(daily = false) {
         " &nbsp; / &nbsp; " +
         (track.total / 1000 + " KM") +
         " &nbsp; • &nbsp; PAR " +
-        (i ? "2:15.7" : "3:32") +
+        (track.pnwTrack ? "2:15.8" : i ? "2:15.7" : "3:32") +
         "</small>" +
         trackName(track) +
         "<em>" +
-        (track.vegasTrack
-          ? "Redlands → Las Vegas"
-          : i
-            ? "Canyon Rim → Mount Rushmore"
-            : "Los Angeles → Gaviota Pass") +
+        (track.pnwTrack
+          ? "Cannon Beach → Seattle"
+          : track.vegasTrack
+            ? "Redlands → Las Vegas"
+            : i
+              ? "Canyon Rim → Mount Rushmore"
+              : "Los Angeles → Gaviota Pass") +
         "</em><em>" +
         (daily ? challenge(track) : "") +
         (best ? " &nbsp; PB " + fmt(best.log.length) : daily ? "" : "PB —") +
@@ -375,11 +392,13 @@ function setup(daily = false) {
         true,
       ) +
       btn("Back", "back", true) +
-      (R.vegasTrack
-        ? "<p>6.95 KM • PAR 2:15.7</p><p>State Street → Cajon Pass → Baker → Primm → The Strip → Downtown. Watch for the storm front. Each gate adds 22 seconds.</p><p>"
-        : R !== Rush
-          ? "<p>7.3 KM • 10 RACERS • PAR 2:15.7</p><p>Arizona to South Dakota in six compressed legs. Watch for dust, snow and wildlife. Each gate adds 22 seconds.</p><p>"
-          : "<p><strong>12 KM &nbsp; • &nbsp; 10 RACERS &nbsp; • &nbsp; PAR 3:32</strong></p><p>Downtown LA → Hollywood Split → Valley Line → Conejo Descent → Ventura River → Rincon Point → Gaviota Pass</p><p>Beat the clock to win. Drift and pass close to charge boost. Hit the bridge jump at 90 mph or more.</p><p>") +
+      (R.pnwTrack
+        ? "<p>6.95 KM • PAR 2:15.8</p><p>Cannon Beach → Coast Range → Portland → Columbia Gorge → Mount Rainier → Seattle. Collect coffee on the right shoulder. Watch for elk, falling logs and the timed lift bridge.</p><p>"
+        : R.vegasTrack
+          ? "<p>6.95 KM • PAR 2:15.7</p><p>State Street → Cajon Pass → Baker → Primm → The Strip → Downtown. Watch for the storm front. Each gate adds 22 seconds.</p><p>"
+          : R !== Rush
+            ? "<p>7.3 KM • 10 RACERS • PAR 2:15.7</p><p>Arizona to South Dakota in six compressed legs. Watch for dust, snow and wildlife. Each gate adds 22 seconds.</p><p>"
+            : "<p><strong>12 KM &nbsp; • &nbsp; 10 RACERS &nbsp; • &nbsp; PAR 3:32</strong></p><p>Downtown LA → Hollywood Split → Valley Line → Conejo Descent → Ventura River → Rincon Point → Gaviota Pass</p><p>Beat the clock to win. Drift and pass close to charge boost. Hit the bridge jump at 90 mph or more.</p><p>") +
       help +
       "</p><p>Touch the speed to change camera. Tap ♫ for radio.</p>" +
       (day ? "<p>Today’s challenge • " + challenge(R) + "</p>" : ""),
@@ -462,7 +481,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush40")).render;
+  render = (await import("./lite.js?v=rush42")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -471,7 +490,7 @@ async function start(isDemo = false) {
     loadingError(err);
   }
 }
-async function vegasSeed(day, demo) {
+async function raceSeed(day, demo) {
   if (day) return { seed: day };
   if (
     !demo &&
@@ -479,7 +498,7 @@ async function vegasSeed(day, demo) {
     !location.hostname.endsWith("github.io")
   ) {
     try {
-      const r = await fetch("./api/vegas-start", {
+      const r = await fetch("./api/" + R.id + "-start", {
         method: "POST",
         signal: AbortSignal.timeout(2000),
       });
@@ -507,7 +526,7 @@ async function loadRace(isDemo) {
         let timer;
         try {
           const module = await Promise.race([
-            import("./view.js?v=rush40"),
+            import("./view.js?v=rush42"),
             new Promise((_, reject) => {
               timer = setTimeout(
                 () => reject(Error("3D loading timed out")),
@@ -524,7 +543,7 @@ async function loadRace(isDemo) {
         await useLite();
       }
   }
-  const seedData = R.vegasTrack ? await vegasSeed(day, isDemo) : {};
+  const seedData = R.seeded ? await raceSeed(day, isDemo) : {};
   if (mode !== "loading") return;
   g = R.create({
     ...opts,
@@ -623,7 +642,7 @@ async function board(group = category(0), localOnly = false) {
       (shared ? "Shared • Railway" : "This device") +
       " &nbsp; / &nbsp; " +
       group
-        .replace(/^(vegas|canyon)\./, "")
+        .replace(/^(vegas|canyon|pnw)\./, "")
         .replace("-", " • ")
         .toUpperCase() +
       "</p>" +
@@ -653,7 +672,8 @@ async function board(group = category(0), localOnly = false) {
     R = tracksById[(tracksById.indexOf(R) + 1) % tracksById.length];
     write("lastTrack", R.id);
     board(
-      (R === Rush ? "" : R.id + ".") + group.replace(/^(vegas|canyon)\./, ""),
+      (R === Rush ? "" : R.id + ".") +
+        group.replace(/^(vegas|canyon|pnw)\./, ""),
     );
   };
   $("#all").onclick = () => board(category(0));
@@ -695,7 +715,9 @@ function result() {
         ? "Welcome to Gaviota!"
         : R.vegasTrack
           ? "Jackpot! Las Vegas!"
-          : "Welcome to Mount Rushmore!"
+          : R.pnwTrack
+            ? "Welcome to Seattle!"
+            : "Welcome to Mount Rushmore!"
       : "Time up",
   );
   screen(
@@ -708,7 +730,9 @@ function result() {
       "/10 • " +
       (win ? medal : Math.floor(g.s) + " m") +
       (best ? " • Personal best" : "") +
-      (win && g.t < (R === Rush ? 12720 : 8142) ? " • Under par" : "") +
+      (win && g.t < (R === Rush ? 12720 : R.pnwTrack ? 8148 : 8142)
+        ? " • Under par"
+        : "") +
       "</strong></p>" +
       btn("Retry", "again") +
       btn("Title", "back", true) +
@@ -731,6 +755,7 @@ function result() {
       " objects broken • " +
       g.landings +
       " clean landings" +
+      (R.pnwTrack ? " • " + g.nw.cups.length + "/3 coffees" : "") +
       (R.canyonTrack ? " • " + g.clean + " clean crossings" : "") +
       "</p>" +
       g.splits
@@ -788,7 +813,7 @@ function result() {
     const row = {
         name,
         t: g.t,
-        ...(R.vegasTrack ? { seed: g.opts.seed, version: R.version } : {}),
+        ...(R.seeded ? { seed: g.opts.seed, version: R.version } : {}),
       },
       key = "board" + runGroup;
     write(key, [...read(key, []), row].sort((a, b) => a.t - b.t).slice(0, 10));
@@ -1007,6 +1032,23 @@ function step(bits) {
       speak(msg);
       announce(msg, 95);
       cue(830, 0.21, 490);
+    } else if (
+      R.pnwTrack &&
+      [
+        "Elk herd!",
+        "Loose logs!",
+        "Lift bridge ahead",
+        "Coffee +50 boost",
+        "Fog bank",
+        "Sound View Ferry",
+        "Log strike",
+        "Mount Rainier",
+      ].includes(msg)
+    ) {
+      const horn = msg === "Fog bank" || msg === "Sound View Ferry";
+      cue(horn ? 138 : 440, horn ? 0.85 : 0.34, horn ? 116 : 880);
+      if (msg === "Loose logs!" || msg === "Elk herd!") speak(msg);
+      announce(msg, 80);
     } else if (msg === "Crash") {
       impactSound(param, g.v);
       if (param === "flip") announce("ROLL OVER!");
@@ -1048,12 +1090,47 @@ function step(bits) {
     $("#route").textContent = "6/6 • FINISH";
     $("#clock").textContent = fmt(g.t);
     announce(
-      R.vegasTrack ? "JACKPOT  •  LAS VEGAS" : "FINISH  •  MOUNT RUSHMORE",
+      R.pnwTrack
+        ? "FINISH • SEATTLE"
+        : R.vegasTrack
+          ? "JACKPOT  •  LAS VEGAS"
+          : "FINISH  •  MOUNT RUSHMORE",
     );
     setTimeout(() => {
       if (mode === "finish") result();
     }, 1900);
   } else if (g.done) result();
+}
+// Give the player a mirror cue for the closest active challenge.
+function rivalCue(g) {
+  let nearest,
+    distance = Infinity;
+  for (const a of g.rivals) {
+    const gap = g.s - a.s;
+    if (a.move === "grid" || gap < -6 || gap > 18 || Math.abs(gap) >= distance)
+      continue;
+    if (!(
+      a.vsPlayer ||
+      g.t < a.counter ||
+      (a.v > g.v + 1 && Math.abs(a.d - g.d) < 5.4)
+    ))
+      continue;
+    nearest = a;
+    distance = Math.abs(gap);
+  }
+  if (!nearest) return "";
+  const side = nearest.d - g.d;
+  const label =
+    nearest.move === "defend" && nearest.vsPlayer
+      ? "defends"
+      : side < -1
+        ? "left"
+        : side > 1
+          ? "right"
+          : nearest.s > g.s
+            ? "ahead"
+            : "behind";
+  return '<span class="duel">' + nearest.name + " • " + label + "</span>";
 }
 function draw() {
   try {
@@ -1085,7 +1162,8 @@ function draw() {
     g.rank +
     "</strong>/10<br><small>" +
     R.names[g.seg] +
-    "</small>";
+    "</small>" +
+    rivalCue(g);
   $("#clock").textContent = Math.max(0, g.time).toFixed(1);
   $("#clock").style.color = g.time <= 10 ? "#ff6754" : "white";
   $("#speed").innerHTML =
@@ -1093,15 +1171,25 @@ function draw() {
     " <small>" +
     (opts.metric ? "KM/H" : "MPH") +
     "</small>";
-  const climate = R.vegasTrack ? R.weather(g) : null;
+  const climate = R.seeded ? R.weather(g) : null;
+  const lift =
+    R.pnwTrack && g.s < R.lift && (opts.bridgeClock || g.s >= R.lift - 400)
+      ? R.bridgeState(g)
+      : null;
   $("#route").innerHTML =
-    (climate?.warning
-      ? "⚠ STORM • "
-      : climate?.rain
-        ? "RAIN • "
-        : climate?.dust
-          ? "DUST • "
-          : "") +
+    (lift
+      ? (lift.raised ? "OPENS " : lift.warning ? "⚠ CLOSES " : "CLOSES ") +
+        lift.seconds +
+        "s<br>"
+      : climate?.fog > 0.25
+        ? "FOG • "
+        : climate?.warning
+          ? "⚠ STORM • "
+          : climate?.rain
+            ? "RAIN • "
+            : climate?.dust
+              ? "DUST • "
+              : "") +
     "LEG " +
     (g.gate + 1) +
     "/6 • " +

@@ -1,13 +1,13 @@
-import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush40";
-import { trails, roadside } from "./effects.js?v=rush40";
-import { cockpit } from "./cockpit.js?v=rush40";
-import { plants, foliage } from "./foliage.js?v=rush40";
+import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush42";
+import { trails, roadside } from "./effects.js?v=rush42";
+import { cockpit } from "./cockpit.js?v=rush42";
+import { plants, foliage } from "./foliage.js?v=rush42";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush40";
-import * as T from "./engine.js?v=rush40";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush42";
+import * as T from "./engine.js?v=rush42";
 import {
   sky,
   lighting,
@@ -15,7 +15,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush40";
+} from "./world.js?v=rush42";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -255,6 +255,352 @@ function sign(s, d, h, w, H, msg, bg = "#09655c", fg = "#fff8d9", angle = 0) {
 const plane = new T.PlaneGeometry();
 const chunks = new Map();
 let current;
+// Built in the same 200 m batches as the other tracks. Follow the road height
+// for near scenery, keeping the horizon, water and landmark bases level.
+function forestBlock(s, X, Y, Z, w, j, slab, plant) {
+  const tunnel = R.tunnelAt(s),
+    bridge = s >= 4730 && s < 5010,
+    city = j === 2 || j === 5;
+  const cityBridge = s >= 2960 && s < 3150,
+    shore = j === 0 || j === 3 || j === 5;
+  const steel = 0x376462;
+  const cut = R.cuts.find(([a, b]) => s >= a && s < b);
+  if (cut) {
+    const f = cut[2],
+      u = (s - cut[0]) / (cut[1] - cut[0]);
+    slab(f * (w + 2.2), -0.07, 6, 0.15, 0x76563f);
+    for (const track of [-0.72, 0.72])
+      slab(
+        f * (w + 1.9 + 1.25 * sin(u * PI) + track),
+        0.02,
+        0.4,
+        0.025,
+        0xb7a17b,
+      );
+    if (u > 0.18 && u < 0.83) {
+      slab(f * (w + 0.1), 0.08, 0.35, 0.16, 0x655f47);
+      if (s % 15 === 0) plant(brush, X + f * (w + 0.15), Y, Z, 0.8, 0.65);
+    }
+  }
+  for (const f of [-1, 1]) {
+    const river = bridge || cityBridge || (shore && f < 0);
+    const edge = X + f * (w + 3.4);
+    if (river) {
+      slab(f * (w + 88), -2.5, 172, 0.5, j === 5 ? 0x15344e : 0x367785);
+      for (let i = 1; i < 6; i++)
+        box(
+          j === 5 ? 0xffbb66 : 0xc7e3df,
+          edge + f * (i * 8 + 6 * sin(s + i)),
+          Y - 2.23,
+          Z + sin(i * s),
+          1 + i * 0.51,
+          0.04,
+          0.14,
+        );
+    } else slab(f * (w + 84), -0.78, 164, 1.2, city ? 0x525968 : 0x40533b);
+    if (tunnel) {
+      slab(f * (w + 3.5), 3, 1.3, 8, 0x434748);
+      slab(f * (w + 2.1), 6, 2.65, 1.6, 0x777d7b);
+      slab(f * (w + 2.7), 1.1, 0.2, 0.16, 0xe69632);
+      if (s % 10 === 0)
+        light(edge - f * 2, Y + 5.18, Z, 0.48, 0.1, 3.8, 0xffe5b0);
+      continue;
+    }
+    if (bridge || cityBridge) {
+      const col = bridge ? steel : 0x984536;
+      const h = bridge ? 9 : 7 + 5 * sin((PI * (s - 2960)) / 190);
+      slab(f * (w + 2.9), h, 0.54, 0.64, col);
+      box(col, edge, Y + h * 0.5, Z, 0.46, h, 0.45);
+      box(
+        col,
+        edge,
+        Y + h * 0.5,
+        Z,
+        0.32,
+        Math.hypot(5, h),
+        0.38,
+        0,
+        0,
+        Math.atan(5 / h) * (s % 10 ? 1 : -1),
+      );
+      if (s % 20 === 0) box(col, X, Y + h, Z, 2 * w + 7, 0.43, 0.54);
+      if (bridge && (s === 4840 || s === 4910)) {
+        box(steel, edge, Y + 16, Z, 3, 32, 4);
+        box(steel, X, Y + 30, Z, 24, 3, 4);
+        light(edge, Y + 32.1, Z, 0.74, 0.5, 0.74, 0xff2911);
+        for (let i = 0; i < 7; i++)
+          box(0x83a397, edge, Y + i * 4, Z + 2.1, 3.1, 0.28, 0.2);
+      }
+      continue;
+    }
+    if (city && s % 20 === 0) {
+      part(pole, 0x4c555d, edge, Y + 4, Z, 0.09, 8, 0.09);
+      box(0x49525c, edge - f, Y + 8, Z, 2, 0.13, 0.14);
+      light(edge - f * 2, Y + 7.9, Z, 0.95, 0.15, 0.51, 0xffd98b);
+    }
+    if (river) {
+      if (j === 5 && s % 20 === 0) {
+        for (let i = 0; i < 5; i++)
+          light(
+            edge - 5 - i * 3,
+            Y - 2.19,
+            Z,
+            0.32 + i * 0.25,
+            0.03,
+            0.23,
+            0xe3ac75,
+          );
+      }
+      if (j === 5) {
+        box(0x594640, edge - 1, Y - 0.4, Z, 4.3, 0.55, 5.2);
+        if (s % 25 === 0) {
+          box(0x574838, edge - 7, Y - 0.4, Z, 17, 0.5, 4);
+          for (let i = 1; i < 5; i++)
+            part(pole, 0x604531, edge - i * 3, Y - 1, Z, 0.28, 3, 0.28);
+        }
+        if (s % 15 === 0)
+          light(edge - 2, Y + 1.1, Z, 0.23, 0.2, 0.24, 0xffd281);
+      }
+      if (j === 3 && s % 20 === 0) {
+        part(stone, 0x3a5e56, edge - 106, Y + 1, Z, 32, 28 + 19 * sin(s), 38);
+        slab(f * (w + 2.8), 0.5, 0.42, 1.2, 0x8b8271);
+      }
+      if (s === 135 || s === 175 || s === 270) {
+        const h = s === 175 ? 34 : 12;
+        part(stone, 0x514d42, X - 52, Y + 1, Z, h * 0.61, h, h * 0.58);
+        part(
+          stone,
+          0x697140,
+          X - 52,
+          Y + h * 0.91,
+          Z,
+          h * 0.28,
+          h * 0.13,
+          h * 0.29,
+        );
+      }
+      continue;
+    }
+    if (city) {
+      if (s % 20 === 0) {
+        const h = 14 + 21 * (1 + sin(s * 2 + f));
+        part(
+          tower,
+          j === 5 ? 0x345075 : 0xa1acb6,
+          edge + f * 13,
+          Y + h / 2 - 1,
+          Z,
+          18,
+          h,
+          19,
+        );
+        part(tower, 0x4a6988, edge + f * 42, Y + h * 0.6, Z, 24, h * 1.6, 24);
+        box(0x232b36, edge + f * 5, Y + 4, Z, 3, 0.42, 18);
+        light(
+          edge + f * 3.4,
+          Y + 3.84,
+          Z,
+          0.18,
+          0.12,
+          14,
+          s % 60 ? 0xffcb70 : 0x25e7e4,
+        );
+        plant(fir, edge + f, Y, Z, 6, 4);
+      }
+    } else {
+      const offset = cut && cut[2] === f ? 6 : 0;
+      if (j === 3 && s >= 4150 && s <= 4240) {
+        const h = 35 + 6 * sin(s);
+        part(stone, 0x415340, edge + 24, Y + 4, Z, 14, h, 12);
+        if (s >= 4175 && s <= 4210)
+          for (let i = 0; i < 5; i++) {
+            const run = sin(s + i);
+            box(
+              i % 2 ? 0xe6faff : 0x98c9d8,
+              edge + 8 + run,
+              Y + 15,
+              Z + i - 2,
+              0.42,
+              34 + run,
+              1.45,
+              0,
+              0.06 + 0.03 * run,
+              0.04 * run,
+            );
+            box(
+              0xd6e5e8,
+              edge + 8 + run,
+              Y + 2,
+              Z + i - 2,
+              0.82,
+              5.6,
+              1.4,
+              0,
+              -0.53,
+              0,
+            );
+            part(stone, 0xd6eff1, edge + 7, Y + 1, Z + i - 3, 2, 1.6, 1.2);
+          }
+      } else if (s >= 5050 && s < 5440) {
+        const h = 4 + 2 * sin(s * 0.1);
+        plant(fir, edge + f * (19 + sin(s) * 4), Y - 1, Z, h + 3, 6);
+        part(rock, 0x485446, edge + f * 10, Y - 0.6, Z, 4, 1.32 + sin(s), 3);
+        if (s % 10 === 0) plant(brush, edge + f * 4, Y, Z, 2, 4);
+      } else {
+        const dense = j === 1 || j === 3;
+        const h = (dense ? 17 : 8) + 6 * sin(s + f);
+        if (dense || s % 15 === 0)
+          plant(
+            fir,
+            edge + f * (offset + 3 + 2 * sin(s)),
+            Y - 0.5,
+            Z,
+            h,
+            h * 0.51,
+          );
+        plant(
+          fir,
+          edge + f * (offset + 13 + 4 * sin(s * 0.7)),
+          Y - 1,
+          Z,
+          h + 12,
+          13,
+        );
+        if (s % 10 === 0) {
+          part(
+            rock,
+            0x495844,
+            edge + f * (offset + 4),
+            Y,
+            Z,
+            3,
+            2.6 + sin(s),
+            4,
+          );
+          plant(brush, edge + f * (offset + 1), Y - 0.2, Z, 2, 3);
+          part(
+            stone,
+            0x355449,
+            edge + f * 62,
+            Y - 4,
+            Z,
+            31,
+            18 + 10 * sin(s),
+            32,
+          );
+        }
+      }
+    }
+    if (!quiet && (city || j === 0) && s % 65 === 0) {
+      box(0x387c81, edge + f * 0.3, Y + 0.92, Z, 0.44, 1.4, 0.36);
+      part(rock, 0xbf936d, edge + f * 0.3, Y + 1.76, Z, 0.22, 0.24, 0.22);
+    }
+  }
+  if (tunnel) {
+    slab(0, 7.4, w * 2 + 8, 1.7, 0x313339);
+    if (!R.tunnelAt(s - 5)) part(stone, 0x4c614b, X, Y + 12, Z, 16, 4.6, 9);
+  }
+  if (s === 3675) {
+    part(pole, 0xd5b894, X - 16, Y + 1, Z, 5, 8, 5);
+    part(pine, 0x3a7367, X - 16, Y + 7, Z, 6, 5, 6);
+    for (let i = 0; i < 8; i++)
+      box(
+        0x2e4144,
+        X - 16 + 4.8 * sin((i * PI) / 4),
+        Y + 3,
+        Z + 4.8 * cos((i * PI) / 4),
+        1.2,
+        2,
+        1.2,
+      );
+  }
+  if (s === 6900) {
+    for (const f of [-1, 1])
+      box(0x98afbf, X - 28 + f * 3, Y + 32, Z, 0.9, 68, 1.4, 0, f * 0.09);
+    for (const [y, r, h, c] of [
+      [61, 8, 2, 0xe7f1ff],
+      [64, 10, 3, 0xffbd54],
+      [67, 8, 1, 0x67ecef],
+      [76, 0.37, 18, 0xfff3ce],
+    ])
+      part(pole, c, X - 28, Y + y, Z, r, h, r, 0, 0, 0, true);
+  }
+  if (R.coffee.includes(s)) {
+    box(0x713629, X + w + 7, Y + 1.8, Z, 6, 4, 6);
+    box(0x206254, X + w + 7, Y + 4, Z, 7, 0.52, 7);
+    sign(s - 3, w + 7, 3, 6, 1.6, "CEDAR CUP", "#235043");
+    sign(s - 33, w + 3, 3, 5, 1.7, "COFFEE +50", "#633920");
+    for (let i = 0; i < 3; i++)
+      light(X + w - 0.54, Y + 0.066, Z + i * 2, 1.9, 0.06, 0.94, 0xffc449);
+    part(
+      pole,
+      0xfff0cb,
+      X + w - 0.46,
+      Y + 1.3,
+      Z,
+      0.48,
+      1.12,
+      0.48,
+      0,
+      0,
+      0,
+      true,
+    );
+    part(pole, 0x32604d, X + w - 0.46, Y + 1.3, Z, 0.49, 0.44, 0.49);
+    part(pole, 0x462e24, X + w - 0.46, Y + 1.9, Z, 0.54, 0.15, 0.54);
+  }
+  if (s === 1220 || s === 3460) {
+    const f = s === 1220 ? 1 : -1;
+    part(stone, 0x493225, X + f * (w + 4), Y + 1.32, Z, 0.85, 1.65, 0.64);
+    box(0x493225, X + f * (w + 3), Y + 1.65, Z, 2, 0.39, 0.5);
+    for (const a of [-1, 1])
+      light(
+        X + f * (w + 4) + a * 0.18,
+        Y + 2.42,
+        Z + 0.56,
+        0.09,
+        0.08,
+        0.06,
+        0xffcb55,
+      );
+  }
+}
+let gateArm, ferry, liftSpan;
+function forestMotion(g) {
+  if (gateArm) gateArm.visible = ferry.visible = liftSpan.visible = false;
+  if (!R.pnwTrack) return;
+  if (!gateArm) {
+    gateArm = group(() => {
+      for (let i = -10; i < 10; i++)
+        light(i + 0.5, 0, 0, 1, 0.42, 0.22, i % 2 ? 0xff3431 : 0xfff6d4);
+    });
+    liftSpan = group(() => {
+      box(0x465862, 0, 0, 0, 19, 0.9, 66);
+      for (const f of [-1, 1]) box(0x48816f, f * 9, 1, 0, 0.7, 2, 66);
+    });
+    ferry = group(() => {
+      box(0x244155, 0, 0, 0, 31, 3.2, 9);
+      box(0xe4e6de, 0, 2.4, 0, 28, 2.3, 8);
+      box(0x42a299, 0, 4, 0, 29, 0.64, 8);
+      box(0xf9ffff, 0, 5.4, 0, 12, 2.4, 6);
+      for (let i = -6; i <= 6; i++)
+        light(i * 2, 2.6, 4.1, 1.4, 0.69, 0.14, 0xffda86);
+    });
+    scene.add(gateArm, liftSpan, ferry);
+  }
+  const b = R.bridgeState(g);
+  gateArm.visible = b.raised || b.warning;
+  gateArm.position.set(x(R.lift), y(R.lift) + (b.raised ? 1.2 : 6.9), -R.lift);
+  liftSpan.visible = b.raised && g.s < R.lift - 2;
+  liftSpan.position.set(
+    x(R.lift),
+    y(R.lift) + b.height * 10 - 0.5,
+    -R.lift - 36,
+  );
+  ferry.visible = g.s > 6100;
+  ferry.position.set(x(6580) - 56 + 16 * sin(g.t / 350), y(6580) - 1, -6580);
+}
+
 function chunk(start) {
   current = [];
   const root = group(() => {
@@ -371,6 +717,7 @@ function chunk(start) {
                 f < 0 ? 0xffb239 : 0xfffcee,
               );
           }
+          if (R.pnwTrack) continue;
           if (bridge) {
             if (s % 15 === 0)
               box(0x514036, X + f * (w + 2), Y - 15, Z, 0.7, 30, 0.7);
@@ -411,6 +758,10 @@ function chunk(start) {
               );
           } else slab(-133, -2.8, 245, 0.3, 0x397794);
         }
+      }
+      if (R.pnwTrack) {
+        forestBlock(s, X, Y, Z, w, j, slab, plant);
+        continue;
       }
       if (vegas) {
         for (const side of [-1, 1])
@@ -816,22 +1167,38 @@ let details = [];
 function buildDetails() {
   current = [];
   const detail = group(() => {
-    for (const [s, msg] of vegas
-      ? []
-      : canyon
-        ? [
-            [220, "GRAND CANYON"],
-            [960, "MONUMENT VALLEY"],
-            [1610, "SHIPROCK"],
-            [2590, "COLORADO"],
-            [3275, "SUMMIT"],
-            [4050, "HIGH PLAINS"],
-            [4970, "DEVILS TOWER"],
-            [5380, "BIGHORN RANGE"],
-            [6300, "BLACK HILLS"],
-            [6540, "CRAZY HORSE MEMORIAL"],
-          ]
-        : landmarks) {
+    for (const [s, msg] of R.pnwTrack
+      ? [
+          [60, "CANNON BEACH"],
+          [938, "US 26 EAST"],
+          [1530, "EDWARDS TUNNEL"],
+          [2200, "VISTA RIDGE"],
+          [2730, "PORTLAND"],
+          [3210, "I-84 EAST"],
+          [3550, "CROWN POINT"],
+          [4070, "MULTNOMAH FALLS"],
+          [4650, "LIFT BRIDGE"],
+          [5020, "WASHINGTON"],
+          [5520, "I-5 NORTH"],
+          [6070, "SEATTLE"],
+          [6560, "SOUND VIEW PIER"],
+        ]
+      : vegas
+        ? []
+        : canyon
+          ? [
+              [220, "GRAND CANYON"],
+              [960, "MONUMENT VALLEY"],
+              [1610, "SHIPROCK"],
+              [2590, "COLORADO"],
+              [3275, "SUMMIT"],
+              [4050, "HIGH PLAINS"],
+              [4970, "DEVILS TOWER"],
+              [5380, "BIGHORN RANGE"],
+              [6300, "BLACK HILLS"],
+              [6540, "CRAZY HORSE MEMORIAL"],
+            ]
+          : landmarks) {
       const d = width(s) + 10;
       box(ink, x(s) + d, y(s) + 4, -s, 0.6, 8, 0.6);
       sign(
@@ -857,11 +1224,13 @@ function buildDetails() {
         d * 2 + 1,
         2.45,
         i === 5
-          ? vegas
-            ? "FINISH • LAS VEGAS"
-            : canyon
-              ? "FINISH • BLACK HILLS"
-              : "FINISH • GAVIOTA"
+          ? R.pnwTrack
+            ? "FINISH • SEATTLE"
+            : vegas
+              ? "FINISH • LAS VEGAS"
+              : canyon
+                ? "FINISH • BLACK HILLS"
+                : "FINISH • GAVIOTA"
           : "CP " + (i + 1) + "   +" + R.bonus[i] + " SEC",
         "#271634",
         "#ffdd44",
@@ -885,6 +1254,18 @@ function buildDetails() {
       else if (k === "water") box(0x559ebb, X, Y + 0.04, -s, 4, 0.04, 9);
     }
     for (const [a, b, f] of R.cuts) {
+      if (R.pnwTrack) {
+        sign(
+          a,
+          f * (width(a) + 2),
+          2,
+          3,
+          0.88,
+          f > 0 ? "FIRE ROAD" : "OLD HIGHWAY",
+          "#583a28",
+        );
+        continue;
+      }
       sign(a, f * (width(a) + 2), 3, 4, 1.3, "CUT  ↑", "#ebaf20", "#211732");
       for (let s = a; s < b; s += 5)
         box(
@@ -897,7 +1278,7 @@ function buildDetails() {
           4,
         );
     }
-    if (canyon || vegas) return;
+    if (canyon || vegas || R.pnwTrack) return;
     for (let j = 0; j < 6; j++)
       part(
         rock,
@@ -1017,7 +1398,7 @@ export function render(g, view, look, intro, ghost) {
   if (
     !details.length ||
     R.id !== g.track ||
-    (vegas && quiet !== !!g.opts.quietStreets)
+    ((vegas || R.pnwTrack) && quiet !== !!g.opts.quietStreets)
   ) {
     for (const arr of chunks.values()) dispose(arr);
     chunks.clear();
@@ -1025,7 +1406,14 @@ export function render(g, view, look, intro, ghost) {
     canyon = g.track === "canyon";
     vegas = g.track === "vegas";
     quiet = !!g.opts.quietStreets;
-    R = vegas ? Rush.vegas : canyon ? Rush.canyon : Rush;
+    R =
+      g.track === "pnw"
+        ? Rush.pnw
+        : vegas
+          ? Rush.vegas
+          : canyon
+            ? Rush.canyon
+            : Rush;
     ({ x, y, width, yaw, lanes, segment, gates, posts, clamp } = R);
     buildDetails();
     parked = R.patrol;
@@ -1050,16 +1438,18 @@ export function render(g, view, look, intro, ghost) {
     Y = y(s),
     a = yaw(s),
     o = g.opts;
-  const climate = vegas || canyon ? R.weather(g) : {};
-  const phase = vegas
-    ? climate.night
-      ? 1
-      : clamp((s - 3920) / 1660, 0, 1)
-    : canyon
-      ? g.modifier === 1
+  const climate = R.seeded || canyon ? R.weather(g) : {};
+  const phase = R.pnwTrack
+    ? climate.phase
+    : vegas
+      ? climate.night
         ? 1
-        : clamp((s - 3900) / 1400, 0, 1)
-      : clamp((s - 1800) / 9800, 0, 0.6);
+        : clamp((s - 3920) / 1660, 0, 1)
+      : canyon
+        ? g.modifier === 1
+          ? 1
+          : clamp((s - 3900) / 1400, 0, 1)
+        : clamp((s - 1800) / 9800, 0, 0.6);
   const tunnel = R.tunnelAt(s),
     fog = s > 9140 && s < 9380;
   scene.fog.color.set(
@@ -1091,25 +1481,43 @@ export function render(g, view, look, intro, ghost) {
       .lerp(color.set(climate.rain ? 0x61718d : 0xc78951), storm);
     vegasLights(g, phase);
   }
+  if (R.pnwTrack && !tunnel) {
+    const density = climate.fog * (o.lightFog ? 0.24 : 1);
+    scene.fog.color
+      .set(0xacc5cc)
+      .lerp(color.set(0xffb070), Math.max(0, 1 - abs(s - 5250) / 730))
+      .lerp(color.set(0x132438), phase * phase);
+    scene.fog.near = 90 - density * 61;
+    scene.fog.far = 430 - density * 213 - climate.intensity * 38;
+  }
   sun.intensity = tunnel ? 0.35 : 2.25 - phase * 1.97;
   fill.intensity = tunnel ? 0.88 : 1.39 - phase * (o.bright ? 0.29 : 0.95);
+  if (R.pnwTrack && tunnel && o.softTunnel !== false) {
+    const [a, b] = R.tunnels.find(([a, b]) => s >= a && s < b);
+    const fade = Math.min(1, (s - a) / 30, (b - s) / 30);
+    sun.intensity = 1.95 - 1.6 * fade;
+    fill.intensity = 1.29 - 0.41 * fade;
+  }
   const dark = phase * (o.bright ? 0.66 : 1);
   vehicleLighting(
     dark,
     tunnel,
     scene.fog,
-    vegas
-      ? climate.night
-        ? photos.vegas
-        : photos.canyon
-      : canyon
+    R.pnwTrack
+      ? photos.pnw
+      : vegas
         ? climate.night
-          ? photos.finish
+          ? photos.vegas
           : photos.canyon
-        : photos.hero,
+        : canyon
+          ? climate.night
+            ? photos.finish
+            : photos.canyon
+          : photos.hero,
     vegas ? (s > 5510 ? 1 : 0) : !canyon && s < 2980 ? 1 : 0,
   );
   lighting(R, g, climate, dark, tunnel, scene.fog);
+  forestMotion(g);
   debris(g);
   roadside(scene, R, g);
   wildlife(g);
@@ -1122,7 +1530,7 @@ export function render(g, view, look, intro, ghost) {
       dispose(arr);
       chunks.delete(k);
     }
-  heli.visible = !vegas && !canyon && s < 2950;
+  heli.visible = !R.pnwTrack && !vegas && !canyon && s < 2950;
   heli.position.set(x(s + 49) + 10 * sin(s / 120), Y + 16, -s - 49);
   rotor.rotation.y = g.t * 0.63;
   const used = {};
@@ -1135,17 +1543,19 @@ export function render(g, view, look, intro, ghost) {
     let obj;
     if (car.ai) obj = drivers[car.i];
     else {
-      const type = car.bus
-        ? "bus"
-        : car.limo
-          ? "limo"
-          : car.taxi
-            ? "taxi"
-            : car.truck
-              ? "truck"
-              : car.van
-                ? "van"
-                : "road";
+      const type = car.logger
+        ? "logger"
+        : car.bus
+          ? "bus"
+          : car.limo
+            ? "limo"
+            : car.taxi
+              ? "taxi"
+              : car.truck
+                ? "truck"
+                : car.van
+                  ? "van"
+                  : "road";
       const key = type + (car.i % 4);
       const list = (pool[key] ??= []);
       const idx = used[key] ?? 0;
@@ -1159,12 +1569,43 @@ export function render(g, view, look, intro, ghost) {
               : car.bus
                 ? 0xb31868
                 : [0x95d2e4, 0xd1b8a7, 0x727896, 0xfce5c1][car.i % 4],
-          type,
+          car.logger ? "truck" : type,
           car.i % 2,
         );
+        if (car.logger)
+          list[idx].add(
+            group(() => {
+              for (let i = -1; i <= 1; i++)
+                part(
+                  pole,
+                  0x8f5226,
+                  i * 0.64,
+                  3.25,
+                  0,
+                  0.32,
+                  6,
+                  0.32,
+                  0,
+                  0,
+                  PI / 2,
+                );
+            }),
+          );
         scene.add(list[idx]);
       }
       obj = list[idx];
+      if (car.logger) {
+        if (!obj.userData.warning) {
+          const lamps = group(() => {
+            for (const f of [-1, 1])
+              light(f * 0.94, 2.86, 3.05, 0.29, 0.32, 0.12, 0xffae00);
+          });
+          obj.userData.warning = lamps;
+          obj.add(lamps);
+        }
+        obj.userData.warning.visible =
+          g.t < car.flashUntil && (o.flash || g.t % 36 < 19);
+      }
     }
     // A tall vehicle behind the player can enclose the chase camera.
     // Only cull the obstructing body, never remove it from the simulation.
@@ -1234,7 +1675,13 @@ export function render(g, view, look, intro, ghost) {
   const far = s + dir * 31;
   cam.position.set(
     X - dist * sin(a) + intro * 12,
-    Y + height + g.h * 0.73 + intro * 12,
+    Y +
+      height +
+      (R.pnwTrack && !o.motion && g.nw.vista > g.t
+        ? 1.45 * sin((PI * (g.nw.vista - g.t)) / 180)
+        : 0) +
+      g.h * 0.73 +
+      intro * 12,
     -s + dist * cos(a) + intro * 8,
   );
   cam.lookAt(
@@ -1317,8 +1764,8 @@ function dispose(items) {
 const animals = new Map();
 function wildlife(g) {
   for (const obj of animals.values()) obj.visible = false;
-  g.herd.forEach(({ s, d, side, age, bison }, i) => {
-    const id = [i, bison, g.opts.cones].join("/");
+  g.herd.forEach(({ s, d, side, age, bison, bull }, i) => {
+    const id = [i, bison, bull, g.opts.cones].join("/");
     if (!animals.has(id)) {
       const obj = group(() => {
         if (g.opts.cones) {
@@ -1326,7 +1773,7 @@ function wildlife(g) {
           light(0, 0.74, 0, 0.72, 0.19, 0.72, 0xffffff);
           return;
         }
-        const fur = bison ? 0x633f29 : 0xbf8051;
+        const fur = bull ? 0x8f5b36 : bison ? 0x633f29 : 0xbf8051;
         part(stone, fur, 0, 1, 0, 1.08, bison ? 0.78 : 0.45, 0.47);
         part(stone, fur, 0.74, 1.36, 0, 0.34, 0.65, 0.3, 0, -0.43);
         part(stone, fur, 1.04, 1.78, 0, 0.41, 0.28, 0.26);
@@ -1360,6 +1807,21 @@ function wildlife(g) {
               -0.75,
               f * 0.38,
             );
+          if (bull)
+            for (let k = 0; k < 3; k++)
+              part(
+                pole,
+                0xe3bb79,
+                0.82 - k * 0.11,
+                2.25 + k * 0.09,
+                f * (0.33 + k * 0.09),
+                0.032,
+                0.46,
+                0.032,
+                0,
+                0.47,
+                f * 0.22,
+              );
           part(stone, fur, 0.86, 1.96, f * 0.19, 0.085, 0.14, 0.06, 0, 0.31);
         }
       });
@@ -1387,6 +1849,7 @@ function wildlife(g) {
       animals.set(id, obj);
     }
     const obj = animals.get(id);
+    obj.scale.setScalar(bull && !g.opts.cones ? 1.16 : 1);
     obj.userData.legs.forEach(
       (leg, i) =>
         (leg.rotation.z =
@@ -1481,10 +1944,14 @@ function debris(g) {
   for (const item of g.debris) {
     const { s, d, type, age } = item;
     const brush = type === "brush",
-      i = +brush;
+      i = type === "log" ? 2 : +brush;
     if (!hazards[i]) {
       const mesh = group(() => {
-        if (brush) {
+        if (type === "log") {
+          part(pole, 0x854524, 0, 0, 0, 0.43, 3.3, 0.43, 0, PI / 2);
+          for (const f of [-1, 1])
+            part(pole, 0xf1c78c, 1.66 * f, 0, 0, 0.39, 0.04, 0.39, 0, PI / 2);
+        } else if (brush) {
           for (let j = 0; j < 47; j++)
             box(
               0xbd9055,
@@ -1506,6 +1973,9 @@ function debris(g) {
     const m = hazards[i];
     m.visible = true;
     m.position.set(x(s) + d, y(s) + 0.82 + 0.37 * abs(sin(age * 6)), -s);
-    m.rotation.z = age * 4;
+    if (type === "log") {
+      m.position.y = y(s) + 0.45;
+      m.rotation.x = age * 5;
+    } else m.rotation.z = age * 4;
   }
 }

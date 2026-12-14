@@ -1,11 +1,18 @@
-import { shadows, shadowPass, present } from "./effects.js?v=rush40";
-import * as T from "./engine.js?v=rush40";
+import { shadows, shadowPass, present } from "./effects.js?v=rush42";
+import * as T from "./engine.js?v=rush42";
 const load = new T.TextureLoader();
 export const photos = Object.fromEntries(
-  ["vegas", "canyon", "coast", "finish", "memorial", "hero"].map((id) => [
-    id,
-    load.load(id + ".webp?v=rush40"),
-  ]),
+  [
+    "pnw",
+    "gorge",
+    "rainier",
+    "vegas",
+    "canyon",
+    "coast",
+    "finish",
+    "memorial",
+    "hero",
+  ].map((id) => [id, load.load(id + ".webp?v=rush42")]),
 );
 // Independent channels for aggregate, ripples and surface roughness.
 const tile = document.createElement("canvas");
@@ -27,6 +34,7 @@ const U = {
   grit: { value: grain },
   panorama: { value: photos.coast },
   monument: { value: photos.finish },
+  northwest: { value: 0 },
   reveal: { value: 0 },
   darkness: { value: 0 },
   daylight: { value: 0 },
@@ -51,7 +59,7 @@ export const sky = new T.Mesh(
       "varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader: `varying vec3 v;
  uniform sampler2D panorama,monument,grit;
- uniform float darkness,dust,reveal,snow,daylight,urban;
+ uniform float northwest,darkness,dust,reveal,snow,daylight,urban;
  void main(){
  vec3 n=normalize(v);
  vec2 uv=vec2(.5+atan(n.x,abs(n.z))*.44,.417+asin(n.y)*.87);
@@ -64,7 +72,7 @@ export const sky = new T.Mesh(
  vec3 night=mix(vec3(.24,.29,.42),vec3(.016,.04,.10),smoothstep(-.11,.44,n.y))+stars;
  c=mix(c,night,smoothstep(.35,.97,darkness)*.96);
  c+=urban*vec3(.55,.04,.33)*exp(-7.*abs(n.y));
- c=mix(c,texture2D(monument,vec2(.5+atan(n.x,abs(n.z))*.93,.282+asin(n.y)*1.5)).rgb,reveal*smoothstep(.83,.99,-n.z));
+ if(northwest>.5){c=mix(c,texture2D(monument,vec2(.5+atan(n.x,abs(n.z))*.49,.36+asin(n.y)*1.09)).rgb,reveal);}else c=mix(c,texture2D(monument,vec2(.5+atan(n.x,abs(n.z))*.93,.282+asin(n.y)*1.5)).rgb,reveal*smoothstep(.83,.99,-n.z));
  gl_FragColor=sRGBTransferEOTF(vec4(mix(c,vec3(.78,.49,.31),dust*.88),1.));
  #include <colorspace_fragment>
  }`,
@@ -186,8 +194,13 @@ export function lighting(R, g, climate, night, tunnel, fog) {
     : R.canyonTrack
       ? Math.max(0, Math.min(1, (s - 590) / 970, (4460 - s) / 700))
       : 0;
-  U.panorama.value =
-    R.vegasTrack || R.canyonTrack ? photos.canyon : photos.coast;
+  U.panorama.value = R.pnwTrack
+    ? s > 1030
+      ? photos.gorge
+      : photos.pnw
+    : R.vegasTrack || R.canyonTrack
+      ? photos.canyon
+      : photos.coast;
   U.monument.value = s > 6870 ? photos.finish : photos.memorial;
   U.reveal.value = R.canyonTrack
     ? Math.max(
@@ -196,6 +209,15 @@ export function lighting(R, g, climate, night, tunnel, fog) {
         Math.min(1, (s - 6870) / 210),
       )
     : 0;
+  U.northwest.value = R.pnwTrack ? 1 : 0;
+  if (R.pnwTrack) {
+    U.monument.value = photos.rainier;
+    U.reveal.value = Math.max(
+      0,
+      Math.min(1, (s - 4820) / 300, (5960 - s) / 340),
+    );
+    U.daylight.value = Math.max(0, Math.min(0.36, (s - 950) / 420));
+  }
   U.darkness.value = tunnel ? 0.95 : night;
   U.lamps.value = (g.opts.flash ? 0.58 : 1) * Math.max(U.darkness.value, 0.28);
   U.dust.value = R.vegasTrack
@@ -208,21 +230,23 @@ export function lighting(R, g, climate, night, tunnel, fog) {
         : 1
       : 0;
   U.snow.value = climate.snow && !tunnel ? (s > 6300 ? 0.28 : 1) : 0;
-  U.wet.value = R.vegasTrack
-    ? Math.max(
-        0.08,
-        U.urban.value * 0.81,
-        climate.rain ? climate.intensity * 0.97 : 0,
-      )
-    : R.canyonTrack
-      ? tunnel
-        ? 0.46
-        : climate.night
-          ? 0.54
-          : 0.086
-      : s < 2900
-        ? 0.92
-        : 0.38;
+  U.wet.value = R.pnwTrack
+    ? Math.max(0.22, climate.intensity, climate.night ? 0.94 : 0)
+    : R.vegasTrack
+      ? Math.max(
+          0.08,
+          U.urban.value * 0.81,
+          climate.rain ? climate.intensity * 0.97 : 0,
+        )
+      : R.canyonTrack
+        ? tunnel
+          ? 0.46
+          : climate.night
+            ? 0.54
+            : 0.086
+        : s < 2900
+          ? 0.92
+          : 0.38;
   U.fogTint.value.copy(fog.color).convertLinearToSRGB();
   U.fogEnd.value = fog.far;
   U.car.value.set(g.d, s, 0);

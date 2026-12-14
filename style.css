@@ -1107,3 +1107,45 @@ section .ride {
     margin: 3px;
   }
 }
+
+#rank .duel {
+  display: block;
+  margin-top: 0.35em;
+  color: #ffda47;
+  font:
+    clamp(12px, 1.25vw, 20px) Bar,
+    sans-serif;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#pnw {
+  --photo: url(pnw.webp);
+}
+@media (min-aspect-ratio: 1/1) {
+  .courses {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  section .course {
+    width: 100%;
+    padding: 1vw;
+    font-size: clamp(16px, 2.15vw, 37px);
+  }
+  .course em {
+    font-size: clamp(12px, 1.3vw, 22px);
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  section .course {
+    height: 15vh;
+    min-height: 102px;
+    padding: 8px 12px;
+  }
+  .courses {
+    gap: 8px;
+    margin-top: 1vh;
+  }
+  .course em {
+    font-size: 14px;
+  }
+}

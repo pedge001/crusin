@@ -1,6 +1,6 @@
 # Pacific Rush
 
-Choose **Play Game** to open track selection. All three routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
+Choose **Play Game** to open track selection. All four routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
 ## Install and play offline
 
@@ -11,6 +11,29 @@ Use HTTPS on Railway or GitHub Pages, or localhost for development. The title sc
 - Offline scores stay on the device. Reconnecting restores access to the shared board. Offline runs are never uploaded automatically.
 
 Deploy the entire root together. When publishing changes to cached assets, bump the release identifier in `sw.js` and update its file list for new assets. Close all game tabs and relaunch to activate a waiting release. The worker never intercepts leaderboard requests.
+
+## Rainforest Run • 4.2
+
+Choose **Rainforest Run** in Track Select for a 6.95 km trip from Cannon Beach to Seattle. The clock starts at 30 seconds. Five checkpoints add 22 seconds each. Par is 2:15.8. Finish for bronze, place in the top five under 2:15 for silver, top three under 2:10 for gold, or first under 2:05 for author.
+
+* Find the three coffee cups along the right shoulder for 50 boost each. Small wooden signs mark two dirt shortcuts alongside the highway. Steer back onto the road before the guardrail returns.
+* Watch for fog banks, logging trucks, elk, and slick pavement near the falls. The two tunnels on US 26 lead into Portland.
+* The Columbia lift bridge runs on a 24-second cycle with a five-second closure. Check the countdown from 400 m away. Cars that reach a closed gate wait until it opens.
+* Race options include an always-visible bridge clock before the crossing, lighter fog, reduced rain and spray, a wiper, and softened tunnel lighting.
+
+The track uses its own standard, assisted, and daily boards and ghosts. The server signs random seeds at `/api/pnw-start` using the existing Railway volume key. Daily challenges share a UTC date seed. Offline scores stay on the device. Deploy the server and client together.
+
+## Rival drivers • 4.1
+
+Watch the yellow cue below your position for nearby challengers. Drivers check traffic ahead and behind before changing lanes, commit to an opening, and brake if both sides are blocked. They can make a single defensive move before a cooldown. Passing a rival gives them a brief chance to fight back.
+
+- Lupe favors the inside of bends. Drifter prefers an outside pass.
+- Gridlock protects a lead earlier than the other drivers.
+- Skipper goes for gaps early. Disco accepts tighter margins and favors the right.
+- Nova has the strongest response to being passed. Coyote combines counterattacks with more frequent defense.
+- Kite waits for an opening and saves pace for the finish. Flash has the strongest final sprint.
+
+Highway 101, Grand Canyon and Vegas use new ghost versions because rival decisions affect collisions and replay timing. Existing leaderboard scores remain. Deploy the client and server together.
 
 ## Impacts and flight • 4.0
 

@@ -4,7 +4,9 @@ export const stations = [
   "Lowrider • Funk",
   "Radio off",
 ];
-let vegasRadio = false,
+let vista = false,
+  pnwRadio = false,
+  vegasRadio = false,
   ambience,
   filter,
   lastChime = -1,
@@ -111,18 +113,27 @@ function sequence() {
   while (next < ac.currentTime + 0.12) {
     let i = beat % 16,
       bar = Math.floor(beat / 16);
-    let chord = vegasRadio
+    let chord = pnwRadio
       ? [
-          [0, 7, 9, 5, 0, 5, 7, 7],
-          [0, -5, 3, 7, 0, 3, 10, 7],
-          [0, 3, 7, 5],
+          [0, 4, 7, 2, -3, 5, 0, 2],
+          [0, -2, 5, 3, 0, -2, 7, 5],
+          [3, 5, 0, 7],
         ][station]
-      : [
-          [0, 5, 0, 7, 5, 0, 7, 5],
-          [0, 3, -2, 5, 0, 7, 3, -2],
-          [0, 0, 5, 3],
-        ][station];
+      : vegasRadio
+        ? [
+            [0, 7, 9, 5, 0, 5, 7, 7],
+            [0, -5, 3, 7, 0, 3, 10, 7],
+            [0, 3, 7, 5],
+          ][station]
+        : [
+            [0, 5, 0, 7, 5, 0, 7, 5],
+            [0, 3, -2, 5, 0, 7, 3, -2],
+            [0, 0, 5, 3],
+          ][station];
     let base = [82, 65, 55][station] * 2 ** (chord[bar % chord.length] / 12);
+    if (vista && i % 4 === 0) {
+      for (const f of [2, 3, 4]) tone(base * f, 1.1, "sine", 0.11, next, music);
+    }
     if (i % 4 === 0) tone(145, 0.18, "sine", 0.32, next, music, 38);
     if (i % 8 === 4) tone(235, 0.105, "triangle", 0.15, next, music, 93);
     if (i % 2 === 0) tone(5900, 0.045, "square", 0.016, next, music, 3200);
@@ -146,7 +157,13 @@ function sequence() {
       );
     }
     beat++;
-    next += 15 / (vegasRadio ? [156, 124, 106] : [148, 114, 99])[station];
+    next +=
+      15 /
+      (pnwRadio
+        ? [122, 132, 105]
+        : vegasRadio
+          ? [156, 124, 106]
+          : [148, 114, 99])[station];
   }
 }
 export function cue(hz = 640, d = 0.32, end = hz) {
@@ -165,9 +182,29 @@ export function speak(text) {
 }
 export function rev(g) {
   if (!ac) return;
+  pnwRadio = g?.track === "pnw";
+  vista = pnwRadio && g.nw.vista > g.t;
   vegasRadio = g?.track === "vegas";
   let level = 0;
-  if (vegasRadio) {
+  if (pnwRadio) {
+    const wet = Rush.pnw.weather(g),
+      lift = Rush.pnw.bridgeState(g);
+    filter.frequency.setTargetAtTime(
+      wet.falls ? 1100 : wet.rain ? 2800 : 460,
+      ac.currentTime,
+      0.25,
+    );
+    level = wet.falls ? 0.34 : wet.intensity * 0.18 + 0.045;
+    if (
+      g.s > 4670 &&
+      g.s < 4840 &&
+      (lift.warning || lift.raised) &&
+      lastChime !== lift.seconds
+    ) {
+      lastChime = lift.seconds;
+      tone(940, 0.42, "sine", 0.13, ac.currentTime, fx);
+    }
+  } else if (vegasRadio) {
     const weather = Rush.vegas.weather(g);
     const city = g.s > 5550;
     filter.frequency.setTargetAtTime(
@@ -190,7 +227,9 @@ export function rev(g) {
   const tunnel =
     g &&
     g.track !== "vegas" &&
-    (g.track === "canyon" ? Rush.canyon : Rush).tunnelAt(g.s);
+    (pnwRadio ? Rush.pnw : g.track === "canyon" ? Rush.canyon : Rush).tunnelAt(
+      g.s,
+    );
   echo.gain.setTargetAtTime(tunnel && !muted ? 0.4 : 0, ac.currentTime, 0.06);
   motor.frequency.value = g ? 43 + (g.v % 16) * 4 + g.v * 0.75 : 40;
   engine.gain.setTargetAtTime(

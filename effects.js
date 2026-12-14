@@ -1,5 +1,5 @@
-import { roadsideParts } from "./roadside.js?v=rush40";
-import * as T from "./engine.js?v=rush40";
+import { roadsideParts } from "./roadside.js?v=rush42";
+import * as T from "./engine.js?v=rush42";
 
 // Light-space depth from cars, scenery and alpha-tested tree silhouettes.
 // The road is on its own layer and only receives the projected shadow.
@@ -144,7 +144,7 @@ export function present(gl, scene, cam, g, scale) {
   uniforms.aspect.value = cam.aspect;
   sun.set(-0.74, 0.146, -1).add(cam.position).project(cam);
   uniforms.sun.value.set(0.5 + sun.x * 0.5, 0.5 + sun.y * 0.5);
-  const visible = vegas
+  const visible = g.track==="pnw"?g.s>5000&&g.s<5480:vegas
     ? g.s > 4030 && g.s < 4480
     : g.track === "canyon"
       ? g.s < 760
@@ -242,7 +242,7 @@ export function trails(scene, R, g, player) {
     }
   if (g.opts.motion || !elapsed || !player.visible || g.h > 0.2) return;
   const wet =
-    (R.vegasTrack ? R.weather(g).rain : !R.canyonTrack && g.s < 1900) &&
+    (R.seeded ? R.weather(g).rain : !R.canyonTrack && g.s < 1900) &&
     g.v > 11 &&
     !g.opts.reducedWeather;
   const idle = g.v < 6 && g.t % 4 === 0;

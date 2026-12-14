@@ -1,10 +1,18 @@
-import { roadsideParts } from "./roadside.js?v=rush40";
+import { roadsideParts } from "./roadside.js?v=rush42";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 
 const { sin, cos, abs, floor, max, min } = Math;
 const photos = {};
-for (const id of ["coast", "canyon", "finish", "memorial"]) {
+for (const id of [
+  "pnw",
+  "gorge",
+  "rainier",
+  "coast",
+  "canyon",
+  "finish",
+  "memorial",
+]) {
   const im = (photos[id] = new Image());
   im.src = id + ".webp";
 }
@@ -152,9 +160,10 @@ function vehicle(a, g, look) {
 export function render(g, view, look, intro, ghost) {
   const vegas = g.track === "vegas",
     canyon = g.track === "canyon",
-    R = vegas ? Rush.vegas : canyon ? Rush.canyon : Rush;
+    pnw = g.track === "pnw",
+    R = pnw ? Rush.pnw : vegas ? Rush.vegas : canyon ? Rush.canyon : Rush;
   const { x, y, yaw, width, lanes, segment, gates, obstacles, cuts } = R;
-  const climate = vegas || canyon ? R.weather(g) : {};
+  const climate = pnw || vegas || canyon ? R.weather(g) : {};
   if (!c) {
     // WebGL and 2D cannot share a canvas after context creation.
     const canvas = document.createElement("canvas");
@@ -214,17 +223,23 @@ export function render(g, view, look, intro, ghost) {
     W,
     720,
   );
-  const photo = vegas
-    ? photos.canyon
-    : canyon
-      ? s > 7030
-        ? photos.finish
-        : s > 6380
-          ? photos.memorial
-          : photos.canyon
-      : photos.coast;
+  const photo = pnw
+    ? s > 4750
+      ? photos.rainier
+      : s > 1050
+        ? photos.gorge
+        : photos.pnw
+    : vegas
+      ? photos.canyon
+      : canyon
+        ? s > 7030
+          ? photos.finish
+          : s > 6380
+            ? photos.memorial
+            : photos.canyon
+        : photos.coast;
   if (
-    !(vegas && climate.night) &&
+    !((vegas || pnw) && climate.night) &&
     photo.naturalWidth &&
     (!tunnel || (canyon && s > 7150))
   ) {
@@ -276,11 +291,24 @@ export function render(g, view, look, intro, ghost) {
         Y,
       );
     }
+    if (pnw && !tunnel) {
+      const river = j === 0 || j === 3 || j === 5 || (z >= 4730 && z <= 5010);
+      strip(-380, 380, j === 5 ? "#15223c" : "#344e41");
+      if (river) strip(-380, -w, "#27607a");
+      for (const [a, b, f] of cuts)
+        if (z > a && z < b) strip(f * w, f * (w + 5.6), "#83634d");
+    }
     if (!(!canyon && z >= 7260 && z < 7295)) {
       strip(
         -w - 3,
         w + 3,
-        climate.snow ? "#8896ac" : climate.night ? "#383439" : "#b07b56",
+        pnw
+          ? "#596260"
+          : climate.snow
+            ? "#8896ac"
+            : climate.night
+              ? "#383439"
+              : "#b07b56",
       );
       strip(-w, w, floor(u / 5) % 2 ? "#433d52" : "#403a50");
       for (const f of [-1, 1]) {
@@ -306,6 +334,49 @@ export function render(g, view, look, intro, ghost) {
             const px = X + f * k * (w + 5);
             if (tunnel) {
               rect("#ffbf68", X + f * w * k, Y - 5 * k, k, k * 0.3);
+            } else if (pnw) {
+              if (z >= 4730 && z < 5010) {
+                rect("#417376", px - k, Y - 11 * k, k, 11 * k);
+                rect(
+                  "#47817d",
+                  X - (w + 5) * k,
+                  Y - 11 * k,
+                  (w + 5) * 2 * k,
+                  0.8 * k,
+                );
+              } else if (f < 0 && [0, 3, 5].includes(j)) return;
+              else if (j === 2 || j === 5) {
+                const h = 22 + 13 * sin(u),
+                  l = px + (f < 0 ? -13 * k : 0);
+                rect(
+                  j === 5 ? "#162038" : "#526272",
+                  l,
+                  Y - h * k,
+                  13 * k,
+                  h * k,
+                );
+                for (let t = 3; t < h; t += 3)
+                  rect(
+                    j === 5 ? "#efb76a" : "#8eaabc",
+                    l + k,
+                    Y - t * k,
+                    11 * k,
+                    0.8 * k,
+                  );
+              } else if (z < 5020 || z > 5450) {
+                const h = 15 + 6 * sin(u);
+                rect("#52402b", px - 0.35 * k, Y - h * k, 0.7 * k, h * k);
+                for (let v = 0; v < 4; v++)
+                  poly(
+                    v % 2 ? "#13534b" : "#193f33",
+                    px,
+                    Y - (h - v * 2) * k,
+                    px - (v + 2) * k,
+                    Y - (h - v * 2 - 6) * k,
+                    px + (v + 2) * k,
+                    Y - (h - v * 2 - 6) * k,
+                  );
+              }
             } else if (vegas) {
               if (u < 370 || u > 5550 || (u >= 4560 && u < 4830)) {
                 const city = u > 370,
@@ -435,11 +506,57 @@ export function render(g, view, look, intro, ghost) {
       },
     ]);
   }
+  if (pnw) {
+    const lift = R.bridgeState(g);
+    if (lift.raised || lift.warning)
+      add(R.lift, 0, () => {
+        for (let i = -10; i < 10; i++)
+          rect(
+            i % 2 ? "white" : "#ff3022",
+            i,
+            lift.raised ? -1.3 : -7,
+            1,
+            0.45,
+          );
+      });
+    for (const z of R.coffee)
+      if (!g.nw.cups.includes(z))
+        add(z, width(z) - 0.54, () => {
+          rect("#ffc637", -0.8, -0.08, 1.6, 0.13);
+          rect("#fff4d7", -0.44, -1.85, 0.88, 1.25);
+          rect("#145348", -0.5, -1.99, 1, 0.32);
+          c.fillStyle = "#ffd358";
+          c.font = "1px Bar";
+          c.fillText("+50", -0.66, -2.25);
+        });
+    for (const [a, b, f] of cuts)
+      add(a, f * (width(a) + 2), () => {
+        rect("#754625", -2, -3.6, 4, 1.2);
+        c.fillStyle = "white";
+        c.font = ".84px Bar";
+        c.fillText(f > 0 ? "FIRE ROAD" : "OLD HWY", -1.65, -2.7, 3.3);
+      });
+    add(165, -38, () => oval("#514d44", 0, 0, 16, 33));
+    add(4200, 19, () => {
+      for (let i = 0; i < 14; i++)
+        rect(i % 2 ? "#d9faff" : "#a9deef", i * 0.6, -32, 0.66, 32);
+    });
+    add(6580, -43, () => {
+      rect("#d6e2e3", -13, -4, 26, 4);
+      rect("#266f79", -14, -2, 28, 0.8);
+    });
+    add(6880, -28, () => {
+      rect("#d6e2e3", -1, -70, 2, 70);
+      oval("#ffcd61", 0, -57, 9, 3);
+    });
+  }
   for (const a of [...g.rivals, ...g.traffic, ...R.parking, R.patrol])
     add(a.s, a.d, () => vehicle(a, g, look));
   for (const a of g.debris)
     add(a.s, a.d, () =>
-      oval(a.type === "rock" ? "#625249" : "#a77838", 0, -0.94, 0.82, 0.8),
+      a.type === "log"
+        ? rect("#95512d", -1.65, -0.76, 3.3, 0.8)
+        : oval(a.type === "rock" ? "#625249" : "#a77838", 0, -0.94, 0.82, 0.8),
     );
   for (const a of g.herd)
     add(a.s, a.d, () => {
@@ -502,7 +619,7 @@ export function render(g, view, look, intro, ghost) {
       c.fillText(
         i === 5
           ? "FINISH"
-          : canyon || vegas
+          : pnw || canyon || vegas
             ? "CP " + (i + 1) + "  +22 SEC"
             : "CHECKPOINT",
         0,
