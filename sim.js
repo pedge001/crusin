@@ -3,6 +3,7 @@
 const garage = [
   {
     name: "Rosso GT",
+    mass: 1550,
     body: "Sport sedan",
     color: "#f41e2d",
     speed: 65,
@@ -12,6 +13,7 @@ const garage = [
   },
   {
     name: "Apex RS",
+    mass: 1370,
     body: "Track coupe",
     color: "#ffab09",
     speed: 69,
@@ -21,6 +23,7 @@ const garage = [
   },
   {
     name: "Tempest X",
+    mass: 1820,
     body: "Sport wagon",
     color: "#00bedf",
     speed: 62,
@@ -209,7 +212,8 @@ function makeTrack(id) {
       3 * sin(s / 175) +
       35 * (hill(s, 1920, 2660) - hill(s, 2660, 3050)) +
       68 * (hill(s, 4750, 5620) - hill(s, 5620, 6290)) +
-      19 * hill(s, 11000, 11600)
+      19 * hill(s, 11000, 11600) +
+      1.4 * (hill(s, 7245, 7260) - hill(s, 7260, 7295))
     );
   }
   const yaw = (s) => Math.atan((x(s + 2) - x(s - 2)) / 4);
@@ -296,6 +300,158 @@ function makeTrack(id) {
         ]
       : [[11700, 11830]];
   const tunnelAt = (s) => tunnels.some(([a, b]) => s >= a && s < b);
+  // Breakables use road coordinates. Only their IDs and transient fragments
+  // are stored in a race, never in the shared course or another player's ghost.
+  const materials = {
+    cone: [0.36, 0.92, 0.009, 0xff621e],
+    barrel: [0.46, 1.02, 0.042, 0xe56219],
+    barrier: [1.1, 1.05, 0.088, 0xff8132],
+    mailbox: [0.35, 1.38, 0.026, 0x4583ac],
+    fence: [0.24, 1.2, 0.049, 0xba8458],
+    sign: [0.62, 1.95, 0.041, 0xffcf43],
+    crate: [0.52, 1.02, 0.068, 0xc88c47],
+    arrow: [0.87, 1.6, 0.081, 0xffb600],
+    neon: [0.72, 1.92, 0.046, 0xff1899],
+    drum: [0.43, 1.06, 0.052, 0x2580a0],
+  };
+  const props = [];
+  function prop(s, d, type) {
+    const [radius, height, loss, color] = materials[type];
+    props.push({ s, d, type, radius, height, loss, color });
+  }
+  for (const [s, d, k] of obstacles) if (materials[k]) prop(s, d, k);
+  const roadside = vegas
+    ? ["mailbox", "crate", "arrow", "barrel", "sign", "fence"]
+    : canyon
+      ? ["fence", "sign", "crate", "barrel", "mailbox", "arrow", "fence"]
+      : ["mailbox", "drum", "sign", "barrier", "crate", "fence", "arrow"];
+  for (
+    let i = 0, s = 105;
+    s < total - 85;
+    i++, s += vegas ? 132 : canyon ? 147 : 169
+  ) {
+    const side = i % 2 ? 1 : -1;
+    if (
+      tunnelAt(s) ||
+      cuts.some(([a, b]) => s >= a - 16 && s <= b + 10) ||
+      abs(s - 4100) < 18 ||
+      abs(s - 4610) < 18 ||
+      abs(s - 5770) < 18 ||
+      abs(s - 7270) < 65 ||
+      (vegas && s < 365 && side < 0)
+    )
+      continue;
+    const kind = vegas && s > 5500 ? "neon" : roadside[i % roadside.length];
+    const count =
+      kind === "fence" ? 5 : kind === "mailbox" || kind === "sign" ? 1 : 3;
+    for (let j = 0; j < count; j++) {
+      const z = s + j * (kind === "fence" ? 2.5 : 3);
+      prop(
+        z,
+        side * (width(z) + (kind === "fence" ? 1.25 : 1.04)),
+        j && kind !== "fence" && kind !== "crate" ? "cone" : kind,
+      );
+    }
+  }
+  props.sort((a, b) => a.s - b.s);
+  props.forEach((p, i) => (p.id = i));
+  function burst(g, s, d, v, side, color, energy, source = -1) {
+    const n = 6 + floor(energy * 10);
+    for (let i = 0; i < n; i++) {
+      const angle = i * 2.4 + g.t * 0.27;
+      const spark = source < 0 ? i % 4 !== 2 : i % 4 === 3;
+      const p = {
+        s,
+        d,
+        h: 0.38 + (i % 3) * 0.24,
+        vs: max(2, v * (0.49 + 0.29 * cos(angle))),
+        vd: side * (1 + energy * 4) + sin(angle) * 6,
+        up: 1.6 + (i % 6) * (0.65 + energy * 0.72),
+        life: 0.72 + (i % 7) * 0.13,
+        color: i % 3 ? color : 0xece3bf,
+        spark,
+        angle,
+        chain: false,
+      };
+      if (!i && source >= 0) {
+        p.vs = v * 0.67;
+        p.vd = side * 0.34;
+        p.up = 1.5;
+        p.h = 0.45;
+        p.chain = true;
+      }
+      if (g.fragments.length < 112) g.fragments.push(p);
+    }
+  }
+  function shatter(g, p, v, side, chain, emit) {
+    g.broken.add(p.id);
+    burst(g, p.s, p.d, v, side, p.color, min(1, v / 60), p.id);
+    if (!chain) {
+      g.v *= 1 - (p.loss * min(1, v / 28) * 1550) / garage[g.car].mass;
+      g.push = -side * p.loss * min(v, 55) * 0.61;
+    }
+    emit("Break", p.type);
+  }
+  function scenery(g, old, emit) {
+    let furthest = g.s + 2.3;
+    const dt = 1 / 60,
+      chain = [];
+    let keep = 0;
+    for (const p of g.fragments) {
+      p.life -= dt;
+      if (p.life <= 0 || abs(p.d) > width(p.s) + 3.5) continue;
+      const last = p.s;
+      p.s += p.vs * dt;
+      p.d += p.vd * dt;
+      p.up -= 15 * dt;
+      p.h += p.up * dt + y(last) - y(p.s);
+      if (p.h < 0) {
+        p.h = 0;
+        p.up *= -0.38;
+        p.vs *= 0.67;
+        p.vd *= 0.65;
+      }
+      p.angle += dt * (p.vd + 8);
+      if (p.chain && p.vs > 6) {
+        chain.push(p);
+        furthest = max(furthest, p.s + 0.65);
+      }
+      g.fragments[keep++] = p;
+    }
+    g.fragments.length = keep;
+    for (const p of props) {
+      if (p.s > furthest) break;
+      if ((p.s < old - 2 && !chain.length) || g.broken.has(p.id)) continue;
+      if (
+        p.s >= old - 1.9 &&
+        p.s <= g.s + 2.3 &&
+        g.h < p.height &&
+        abs(g.d - p.d) < 1.02 + p.radius &&
+        g.v > 1
+      ) {
+        shatter(
+          g,
+          p,
+          g.v,
+          Math.sign(p.d - g.d) || Math.sign(g.turn) || 1,
+          false,
+          emit,
+        );
+      } else
+        for (const part of chain) {
+          if (
+            part.chain &&
+            abs(part.s - p.s) < 0.65 &&
+            part.h < p.height &&
+            abs(part.d - p.d) < p.radius + 0.22
+          ) {
+            part.chain = false;
+            shatter(g, p, part.vs, Math.sign(part.vd), true, emit);
+            break;
+          }
+        }
+    }
+  }
   const crossings = canyon
     ? [5410, 5600, 5800, 5990, 6190, 6370, 6620, 6850, 7060]
     : [];
@@ -419,16 +575,17 @@ function makeTrack(id) {
           age,
         };
         if (e.hit) animal.d += side * (g.t - e.hit) * 0.16;
-        if (abs(animal.d) < 10) g.herd.push(animal);
-        if (
-          !e.hit &&
-          abs(animal.s - s) < 2.3 &&
-          abs(animal.d - g.d) < 2.05 &&
-          g.h < 1
-        ) {
+        // Wildlife clears the lane before any vehicle can reach the crossing.
+        const nearby = [g, ...g.rivals, ...g.traffic].some(
+          (a) => abs(a.s - animal.s) < 9 && abs(a.d - animal.d) < 3,
+        );
+        const danger = abs(animal.d - g.d) < 2.4 && abs(animal.s - s) < 10;
+        if (nearby) e.flee = true;
+        if (e.flee) animal.d = side * (width(animal.s) + 4 + k * 1.1);
+        if (e.flee || abs(animal.d) < 10) g.herd.push({ ...animal });
+        if (!e.hit && danger && g.h < 1) {
           e.hit = g.t;
-          g.v *= 0.71;
-          g.push = -side * 3;
+          g.v *= 0.82;
           emit("Wildlife • slow down");
         }
       }
@@ -507,6 +664,19 @@ function makeTrack(id) {
       immune: 0,
       events: [],
       splits: [],
+      broken: new Set(),
+      fragments: [],
+      damage: 0,
+      damageSide: 1,
+      impact: 0,
+      compression: 0,
+      flight: 0,
+      vertical: 0,
+      bank: 0,
+      pitch: 0,
+      airDrift: 0,
+      landings: 0,
+      stuck: 0,
       hits: 0,
       miss: 0,
       drift: 0,
@@ -516,7 +686,7 @@ function makeTrack(id) {
       prev: 0,
       lastGas: -100,
       mini: 0,
-      passed: new Set(),
+
       rivals: handles.map((name, i) => ({
         name,
         i,
@@ -627,6 +797,24 @@ function makeTrack(id) {
     }
     return { cx: side * outside, radius, depth, angle, hills };
   }
+  function slopeAt(z) {
+    return (y(z + 2) - y(z - 2)) / 4;
+  }
+  function mass(g, a) {
+    return a === g
+      ? garage[g.car].mass
+      : a.fixed
+        ? Infinity
+        : a.bus
+          ? 8500
+          : a.truck
+            ? 4800
+            : a.van
+              ? 2300
+              : a.ai
+                ? 1550
+                : 1430;
+  }
   function separate(g, crash) {
     const cars = [g, ...g.traffic, ...g.rivals];
     for (const a of cars) {
@@ -656,8 +844,13 @@ function makeTrack(id) {
             headOn || a.fixed || b.fixed || side < end || side < 0.95;
           const other = a === g ? b : b === g ? a : null;
           const closing = rear.v - front.v;
+          const fraction = front.fixed
+            ? 0
+            : rear.fixed
+              ? 1
+              : mass(g, rear) / (mass(g, rear) + mass(g, front));
           if (!lateral && closing > 0) {
-            const impulse = closing * (front.truck ? 0.61 : 0.78);
+            const impulse = closing * (0.44 + 0.64 * fraction);
             front.v = min(
               front.ai ? 65 * (hard ? 1.05 : 1.08) : front === g ? 81.25 : 69,
               front.v + impulse,
@@ -665,19 +858,33 @@ function makeTrack(id) {
             rear.v = max(0, front.v - min(2, closing * 0.09));
           }
           if (other) {
-            const hard = !lateral && rear === g && closing > 12;
+            // Normal speed and mass ratio determine the impact at the contact patch.
+            const sideSpeed = abs(g.turn) * 9.3 + abs(other.push || 0);
+            const normal = headOn
+              ? abs(closing)
+              : lateral
+                ? sideSpeed + abs(closing) * (other.fixed ? 0.72 : 0.15)
+                : abs(closing);
+            const force =
+              normal *
+              (other.fixed
+                ? 1
+                : mass(g, other) / (mass(g, g) + mass(g, other)));
             if (
               !other.touching &&
-              (headOn || hard || closing > 5 || abs(g.turn) > 0.35)
+              (headOn || closing > 5 || sideSpeed > 3.25)
             ) {
+              const side = Math.sign(other.d - g.d) || Math.sign(g.turn) || 1;
               crash(
-                headOn || other.fixed || (hard && other.truck && closing > 33)
+                force > 31
                   ? "flip"
-                  : hard && !other.ai
+                  : force > 10 && !other.ai
                     ? "spin"
                     : "scrape",
                 0,
                 true,
+                clamp(force / 28, 0.12, 1),
+                side,
               );
             }
             if (!other.fixed) {
@@ -695,7 +902,7 @@ function makeTrack(id) {
               : b.fixed
                 ? 1
                 : clamp(
-                    a.truck ? 0.26 : b.truck ? 0.74 : 0.5,
+                    mass(g, b) / (mass(g, a) + mass(g, b)),
                     clamp(1 - roomB / abs(distance), 0, 1),
                     clamp(roomA / abs(distance), 0, 1),
                   );
@@ -751,6 +958,17 @@ function makeTrack(id) {
       }
     }
     g.t++;
+    g.damage = max(0, g.damage - dt * 0.069);
+    g.impact = max(0, g.impact - dt * 1.95);
+    g.compression = max(0, g.compression - dt * 3.6);
+    if (g.spin > 0 && g.spin <= dt && g.effect === "flip") {
+      g.d = clamp(g.d, -width(g.s) + 1, width(g.s) - 1);
+      g.turn = 0;
+      g.push = 0;
+      g.v = max(g.v, 13);
+      emit("Recovered");
+    }
+
     g.time -= dt;
     for (const k of ["immune", "spin", "lock", "slip", "mini"])
       g[k] = max(0, g[k] - dt);
@@ -785,13 +1003,14 @@ function makeTrack(id) {
       (bits & 4 || brake) &&
       abs(steer) > 0.2 &&
       g.v > 23 &&
-      !g.spin
+      !g.spin &&
+      !g.flight
     );
     if (g.slide) {
       g.boost += dt * 14;
       g.drift += dt * g.v;
     }
-    g.nitro = !!(bits & 8 && g.boost > 0 && !g.lock && !g.spin);
+    g.nitro = !!(bits & 8 && g.boost > 0 && !g.lock && !g.spin && !g.flight);
     if (g.nitro) {
       g.boost -= (dt * 27) / spec.boost;
       if (g.boost <= 0) g.lock = 1.5;
@@ -801,7 +1020,12 @@ function makeTrack(id) {
     const assist =
       opts.assist === "strong" ? 0.4 : opts.assist === "off" ? 1 : 0.77;
     g.turn += (steer - g.turn) * (g.slip ? 0.045 : 0.21) * grip;
-    if (!g.spin) {
+    if (g.flight) {
+      g.airDrift = clamp(g.airDrift + steer * dt * 2.8, -5, 5);
+      g.d += g.airDrift * dt;
+      g.bank += dt * (steer * 0.78 - g.bank * 1.76);
+      g.v *= 1 - 0.009 * dt;
+    } else if (!g.spin) {
       let acc =
         brake && !g.slide
           ? -28
@@ -862,13 +1086,25 @@ function makeTrack(id) {
           pull -
           curve * g.v * g.v * 0.32 * assist * (g.slide ? 0.36 : 1));
     }
-    g.s += dt * g.v * (cut ? 1.29 : 1);
-    function crash(type, f, vehicle = false) {
+    g.s += dt * g.v * (cut && !g.flight ? 1.29 : 1);
+    function crash(
+      type,
+      f,
+      vehicle = false,
+      energy = type === "flip" ? 1 : 0.39,
+      side = -f || Math.sign(g.turn) || 1,
+    ) {
       if (g.immune || g.h > 1) return;
       g.hits++;
+      g.damage = min(1, g.damage + energy * 0.85);
+      g.damageSide = side;
+      g.impact = energy;
+      burst(g, g.s + 0.7, g.d + side * 0.94, g.v, side, 0xe6a738, energy);
+
       g.effect = type;
       g.immune = type === "flip" ? 3 : 2.2;
       g.spin = type === "flip" ? 1.5 : type === "spin" ? 0.72 : 0.22;
+      const before = g.v;
       g.v = vehicle
         ? g.v *
           (vegas
@@ -887,10 +1123,18 @@ function makeTrack(id) {
           : type === "spin"
             ? max(29, g.v * 0.64)
             : g.v * 0.85;
+      g.v = min(before, g.v);
+      if (vehicle && type === "scrape") g.v *= 1 - 0.06 * energy;
       g.d += f * 0.72;
+      if (type === "flip" && !g.flight) {
+        g.flight = 1;
+        g.vertical = 7.36 + slopeAt(g.s) * g.v;
+        g.airDrift = -side * 1.42;
+        g.bank = 0;
+      }
       emit("Crash", type);
     }
-    if (g.spin && g.spin <= dt && g.effect === "flip") g.d = 0;
+
     const side = Math.sign(g.d);
     if (rockFace(g.s, side) && abs(g.d) > width(g.s) + rockOffset - 1.15) {
       // Keep the rock solid even during damage immunity and summit jumps.
@@ -907,35 +1151,70 @@ function makeTrack(id) {
       crash(g.v > 45 && abs(g.turn) > 0.6 ? "flip" : "scrape", -Math.sign(g.d));
       g.d = Math.sign(g.d) * (w + 0.55);
     }
-    for (const z of jumps)
-      if (old < z && g.s >= z) {
-        if (!canyon && z === 7260 && g.v < 40) {
-          crash("flip", 0);
-          g.s = 7297;
-          emit("Splash!");
-        } else if (g.v > 31) {
-          g.flight = 1.12;
-          g.boost += 12;
-          emit("Air time!");
-        }
+    // Ballistic motion in world height, with the moving road as the landing surface.
+    const slope = slopeAt(g.s);
+    if (!g.flight && (!g.spin || (!hard && old < 7260 && g.s >= 7260))) {
+      const lip = jumps.find((z) => old < z && g.s >= z);
+      const rise = (y(old) - y(old - 5)) / 5;
+      const crest = (rise - slope) * g.v;
+      if (lip === 7260 && g.v < 40) {
+        crash("flip", 0);
+        g.s = 7297;
+        g.h = 0;
+        g.flight = 0;
+        g.vertical = 0;
+        emit("Splash!");
+      } else if ((lip && g.v > 31) || crest > 5.2) {
+        g.flight = 1;
+        g.vertical =
+          lip === 7260
+            ? g.v * 0.148
+            : max(g.v * rise, g.v * slopeAt(g.s + 4) + g.v * 0.092);
+        g.airDrift = g.turn * 4.6;
+        g.bank = g.turn * 0.12;
+        emit("Air time!");
       }
-    if (g.flight > 0) {
-      g.flight = max(0, g.flight - dt);
-      g.air += dt;
-      g.h = 10 * g.flight * (1.12 - g.flight);
-      if (!g.flight && abs(g.d) > w) crash("flip", 0);
     }
+    if (g.flight) {
+      g.air += dt;
+      g.h += y(old) - y(g.s) + g.vertical * dt - 4.905 * dt * dt;
+      g.vertical -= 9.81 * dt;
+      g.pitch = clamp(Math.atan2(g.vertical, max(15, g.v)), -0.27, 0.27);
+      if (g.h <= 0 || g.flight > 165) {
+        const impact = max(0, slope * g.v - g.vertical);
+        const rollover = g.effect === "flip" && g.immune > 0;
+        const clean =
+          !rollover &&
+          !g.spin &&
+          abs(g.bank) < 0.225 &&
+          abs(g.d) < width(g.s) - 0.25 &&
+          impact < 12.5;
+        g.flight = 0;
+        g.h = 0;
+        g.vertical = 0;
+        g.pitch = 0;
+        g.compression = clamp(impact / 9, 0.25, 1);
+        if (clean) {
+          g.boost += 12;
+          g.landings++;
+          emit("Clean landing!");
+        } else if (!rollover) {
+          g.slip = 0.53;
+          g.push = clamp(g.bank * 16, -6, 6);
+          g.v *= 0.89;
+          emit("Hard landing!");
+        }
+        g.bank = 0;
+        g.airDrift = 0;
+      } else g.flight++;
+    }
+    scenery(g, old, emit);
     for (const [z, d, k] of obstacles)
       if (old < z && g.s >= z && abs(g.d - d) < 1.6) {
         if (k === "water") {
           g.slip = 1;
           emit("Wet road");
-        } else if (k === "rock") crash("flip", 0);
-        else {
-          g.v *= 0.92;
-          g.passed.add(z);
-          emit("Clipped " + k);
-        }
+        } else if (k === "rock") crash(g.v > 35 ? "flip" : "scrape", 0);
       }
     if (vegas) {
       const front = g.storm;
@@ -1135,6 +1414,17 @@ function makeTrack(id) {
       );
       a.s += a.v * dt;
     }
+    if (gas && !brake && !g.spin && !g.flight && g.s - old < 0.055) g.stuck++;
+    else g.stuck = 0;
+    if (g.stuck >= 75) {
+      g.d = 0;
+      g.v = 12;
+      g.turn = 0;
+      g.stuck = 0;
+      g.immune = 1;
+      g.push = 0;
+      emit("Recovered");
+    }
     separate(g, crash);
     for (const a of g.rivals) if (a.s >= total && !a.finish) a.finish = g.t;
     for (const a of [...g.traffic, ...g.rivals]) {
@@ -1177,7 +1467,8 @@ function makeTrack(id) {
     rockFace,
     rockOffset,
     mountain,
-    version: vegas ? 2 : canyon ? 2 : 4,
+    props,
+    version: vegas ? 3 : canyon ? 3 : 5,
     create,
     total,
     canyonTrack: canyon,

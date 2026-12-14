@@ -201,3 +201,46 @@ export function rev(g) {
   if (g?.slide && g.t % 5 === 0) cue(1140, 0.12, 740);
   if (g?.nitro && g.t % 9 === 0) cue(188, 0.23, 660);
 }
+
+// A short filtered noise transient plus the object's resonant pitch.
+let lastImpact = -1,
+  crunch;
+export function impactSound(kind, speed) {
+  if (!ac || muted || ac.currentTime - lastImpact < 0.052) return;
+  lastImpact = ac.currentTime;
+  const wood = ["fence", "crate"].includes(kind);
+  const plastic = ["cone", "barrel"].includes(kind);
+  const hard = ["spin", "flip", "scrape"].includes(kind);
+  const duration = hard ? 0.43 : wood ? 0.22 : 0.15;
+  const volume = Math.min(0.7, 0.18 + speed / 115);
+  if (!crunch) {
+    crunch = ac.createBuffer(1, Math.ceil(ac.sampleRate * 0.5), ac.sampleRate);
+    const data = crunch.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const noise = ac.createBufferSource(),
+    filter = ac.createBiquadFilter(),
+    gain = ac.createGain();
+  noise.buffer = crunch;
+  filter.type = "lowpass";
+  filter.frequency.value = wood ? 2750 : plastic ? 850 : 5700;
+  filter.frequency.exponentialRampToValueAtTime(155, lastImpact + duration);
+  gain.gain.value = volume;
+  gain.gain.exponentialRampToValueAtTime(0.0001, lastImpact + duration);
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(fx);
+  noise.start(lastImpact);
+  noise.stop(lastImpact + duration);
+  tone(
+    hard ? 138 : wood ? 410 : plastic ? 252 : 678,
+    duration,
+    "triangle",
+    volume,
+    lastImpact,
+    fx,
+    hard ? 32 : 74,
+  );
+  if (!wood && !plastic)
+    tone(hard ? 278 : 1150, 0.21, "sine", 0.082, lastImpact + 0.037, fx, 190);
+}

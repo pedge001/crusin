@@ -1,12 +1,13 @@
-import { weatherFX } from "./weather.js?v=rush33";
+import { weatherFX } from "./weather.js?v=rush40";
 import {
+  impactSound,
   startAudio,
   mix,
   cue,
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush33";
+} from "./audio.js?v=rush40";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -461,7 +462,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush33")).render;
+  render = (await import("./lite.js?v=rush40")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -506,7 +507,7 @@ async function loadRace(isDemo) {
         let timer;
         try {
           const module = await Promise.race([
-            import("./view.js?v=rush33"),
+            import("./view.js?v=rush40"),
             new Promise((_, reject) => {
               timer = setTimeout(
                 () => reject(Error("3D loading timed out")),
@@ -725,7 +726,11 @@ function result() {
       Math.round(g.drift) +
       " m drift • " +
       g.air.toFixed(1) +
-      " s airborne" +
+      " s airborne • " +
+      g.broken.size +
+      " objects broken • " +
+      g.landings +
+      " clean landings" +
       (R.canyonTrack ? " • " + g.clean + " clean crossings" : "") +
       "</p>" +
       g.splits
@@ -1003,8 +1008,16 @@ function step(bits) {
       announce(msg, 95);
       cue(830, 0.21, 490);
     } else if (msg === "Crash") {
-      cue(165, 0.46, 31);
+      impactSound(param, g.v);
       if (param === "flip") announce("ROLL OVER!");
+    } else if (msg === "Break") {
+      impactSound(param, g.v);
+    } else if (msg === "Clean landing!" || msg === "Hard landing!") {
+      impactSound("landing", g.v * g.compression);
+      announce(
+        msg === "Clean landing!" ? "CLEAN LANDING  +12 BOOST" : "HARD LANDING",
+        52,
+      );
     } else if (param) {
       cue(700, 0.52, 1380);
       announce(msg + "  +" + Math.round(param) + "s", 110);

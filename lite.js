@@ -1,3 +1,4 @@
+import { roadsideParts } from "./roadside.js?v=rush40";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 
@@ -51,10 +52,13 @@ function vehicle(a, g, look) {
       : paints[a.i % 9];
   oval("#1b112a9c", 0, 0, 1.13, 0.24);
   if (player) {
-    c.translate(0, -g.h);
+    c.translate(0, -g.h * 0.42);
     c.scale(1, [1, 0.915, 1.1][g.car]);
     if (!g.opts.motion)
-      c.rotate((g.effect === "flip" ? g.spin * 4.19 : 0) - g.turn * 0.047);
+      c.rotate(
+        (g.effect === "flip" ? g.spin * 4.19 * g.damageSide : g.bank) -
+          g.turn * 0.047,
+      );
   }
   for (const f of [-1, 1]) rect(ink, f * 0.84 - 0.135, -0.48, 0.27, 0.48);
   poly(
@@ -122,6 +126,23 @@ function vehicle(a, g, look) {
         oval(ink, t, -0.21, 0.057, 0.057);
       }
     c.restore();
+  }
+  if (player && g.damage > 0) {
+    c.globalAlpha = g.damage;
+    c.scale(g.damageSide, 1);
+    for (let i = 0; i < 4; i++) {
+      c.rotate(0.013);
+      rect("#e7ded0", 0.41, -0.6 + i * 0.024, 0.46, 0.012);
+    }
+    if (g.damage > 0.3)
+      for (let i = 0; i < 7; i++) {
+        c.save();
+        c.translate(0.32, -1.14);
+        c.rotate(i * 0.89);
+        rect("#dce5f2", 0, 0, 0.17, 0.009);
+        c.restore();
+      }
+    c.globalAlpha = 1;
   }
   if (a.ai) {
     rect(ink, -1, -1.06, 2, 0.065);
@@ -435,15 +456,41 @@ export function render(g, view, look, intro, ghost) {
       c.globalAlpha = 0.35;
       vehicle(ghost, ghost, look);
     });
+  for (const p of R.props)
+    if (!g.broken.has(p.id))
+      add(p.s, p.d, () => {
+        roadsideParts(p, (color, x, y, z, w, h, l, angle = 0, shape) => {
+          c.save();
+          c.translate(x, -y);
+          c.rotate(-angle);
+          const hex = "#" + color.toString(16).padStart(6, "0");
+          if (shape === "cone")
+            poly(hex, -w / 2, h / 2, 0, -h / 2, w / 2, h / 2);
+          else rect(hex, -w / 2, -h / 2, w, h);
+          c.restore();
+        });
+      });
+  if (!g.opts.motion)
+    for (const p of g.fragments)
+      if (!p.spark || !g.opts.flash)
+        add(p.s, p.d, () => {
+          c.globalAlpha = Math.min(1, p.life * 3);
+          c.translate(0, -p.h);
+          c.rotate(p.angle);
+          rect(
+            p.spark ? "#ffcf56" : "#" + p.color.toString(16).padStart(6, "0"),
+            -0.12,
+            0,
+            0.24,
+            p.spark ? 0.04 : 0.145,
+          );
+        });
   for (const [z, d, type] of obstacles)
-    add(z, d, () => {
-      if (type === "water") oval("#79d2ee", 0, 0, 2, 0.3);
-      else if (type === "rock") oval("#362938", 0, -0.65, 1.1, 0.9);
-      else {
-        rect("#f75014", -0.44, -1.2, 0.88, 1.2);
-        rect("#fff", -0.44, -0.8, 0.88, 0.18);
-      }
-    });
+    if (type === "rock" || type === "water")
+      add(z, d, () => {
+        if (type === "water") oval("#79d2ee", 0, 0, 2, 0.3);
+        else oval("#362938", 0, -0.65, 1.1, 0.9);
+      });
   for (const [i, z] of gates.entries())
     add(z, 0, () => {
       const w = width(z) + 1;

@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=rush33";
+import * as T from "./engine.js?v=rush40";
 // Geometry is batched per road chunk by the shared renderer. The arch uses
 // continuous world coordinates, so its light ribbons cross chunk boundaries.
 const newDie = new T.BoxGeometry(),

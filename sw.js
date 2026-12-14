@@ -2,7 +2,7 @@
 // keep their worker until all tabs running that release have closed.
 const root = self.registration.scope;
 const prefix = "pacific-rush:" + root + ":";
-const version = prefix + "v3.3.0";
+const version = prefix + "v4.0.0";
 const files = [
   "index.html",
   "manifest.webmanifest",
@@ -24,6 +24,7 @@ const files = [
   "lite.js",
   "world.js",
   "effects.js",
+  "roadside.js",
   "cockpit.js",
   "coast.webp",
   "canyon.webp",

@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=rush33";
+import * as T from "./engine.js?v=rush40";
 const { sin, cos, PI, abs, pow } = Math;
 const paint = -1,
   glass = -2,
@@ -67,6 +67,7 @@ function enamel(c, hero, variant) {
       probeView: { value: new T.Matrix4() },
       live: { value: 0 },
       bodyColor: { value: new T.Color(c) },
+      damage: { value: new T.Vector3() },
       stopping: { value: 0 },
       wheel: { value: 0 },
       spring: { value: new T.Vector3() },
@@ -75,7 +76,7 @@ function enamel(c, hero, variant) {
     vertexShader: `
  attribute vec4 finish;
  attribute float axle;
- uniform vec3 spring;uniform float wheel,steer;
+ uniform vec3 damage;uniform vec3 spring;uniform float wheel,steer;
  varying vec4 kind;
  varying vec3 N,eye,local;
  void main(){
@@ -91,6 +92,15 @@ function enamel(c, hero, variant) {
  p.xz=turn*(p.xz-pivot)+pivot;n.xz=turn*n.xz;
  }
  }else{
+ #ifdef PLAYER
+ float dent=damage.x*smoothstep(.05,.82,p.x*damage.y)*smoothstep(1.05,2.21,abs(p.z));
+ float crease=sin(p.y*31.+p.x*7.)*.023;
+ p.x-=damage.y*dent*(.112+crease);
+ p.z-=sign(p.z)*dent*(.116+crease);
+ p.y+=dent*crease;
+ if(p.z>1.82 && p.y<.51)p.y-=dent*(.092+damage.z*.037);
+ n.x+=dent*crease*12.;
+ #endif
  p.y+=spring.x+p.x*spring.z-p.z*spring.y;
  n.x-=spring.z*n.y;n.z+=spring.y*n.y;
  }
@@ -102,7 +112,7 @@ function enamel(c, hero, variant) {
  }`,
     fragmentShader: `
  #ifdef PLAYER
- uniform sampler2D scenery,plateMap;
+ uniform vec3 damage;uniform sampler2D scenery,plateMap;
  uniform mat4 probeView;
  uniform float live;
  #endif
@@ -215,6 +225,21 @@ function enamel(c, hero, variant) {
    vec2 weave=local.xy*138.;
    float fiber=sin((weave.x+weave.y)*3.14)*sin((weave.x-weave.y)*1.57);
    rgb=vec3(.009,.011,.014)*(.93+.27*fiber)+env*.033+shine*.06;
+ }
+ if(damage.x>.015){
+   float side=smoothstep(.02,.76,local.x*damage.y);
+   if(k==1.){
+    float score=abs(fract(local.y*23.+.87*local.x+sin(local.z*7.)*.39)-.5);
+    float scuff=(1.-smoothstep(.015,.085,score))*side*smoothstep(.3,.6,local.y)*(1.-smoothstep(.69,.91,local.y));
+    rgb=mix(rgb,vec3(.49,.47,.42),scuff*damage.x);
+   }
+   if(k==2.&&damage.x>.35){
+    vec2 d=local.xy-vec2(.36*damage.y,1.14);
+    float ray=abs(sin(atan(d.y,d.x)*6.+sin(length(d)*77.)*.16))*length(d);
+    float web=abs(fract(length(d)*26.+cos(d.x*71.)*.19)-.5);
+    float crack=max(1.-smoothstep(.001,.012,ray),.55*(1.-smoothstep(.02,.067,web)));
+    rgb+=vec3(.61,.73,.81)*crack*damage.x*(1.-smoothstep(.04,.29,length(d)));
+   }
  }
  #endif
  gl_FragColor=vec4(mix(rgb,haze,smoothstep(nearFog,farFog,length(eye))),1.);
@@ -958,7 +983,7 @@ export function vehicle(c, type, variant = 0) {
           Math.max(-1, ((g.v - speed) * 60) / steps / 22),
         );
         const bump = (g.off ? 0.023 : 0.006) * Math.sin(g.s * 0.6);
-        if (air && g.h <= 0) velocity.x = -1.45;
+        if (air && g.h <= 0) velocity.x = -1.28 * g.compression;
         for (let i = 0; i < steps; i++) {
           velocity.x += (310 * (bump - offset.x) - 17 * velocity.x) / 60;
           velocity.y +=
@@ -973,6 +998,12 @@ export function vehicle(c, type, variant = 0) {
       air = g.h > 0;
       previous = g.t;
       speed = g.v;
+      U.damage.value.set(
+        g.damage,
+        g.damageSide,
+        g.opts.motion ? 0 : Math.sin(g.t * 0.34),
+      );
+
       U.steer.value = g.turn * 0.24;
     }
     body.geometry = distance > 48 ? simplified : detailed;

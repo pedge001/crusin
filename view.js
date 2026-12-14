@@ -1,13 +1,13 @@
-import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush33";
-import { trails } from "./effects.js?v=rush33";
-import { cockpit } from "./cockpit.js?v=rush33";
-import { plants, foliage } from "./foliage.js?v=rush33";
+import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush40";
+import { trails, roadside } from "./effects.js?v=rush40";
+import { cockpit } from "./cockpit.js?v=rush40";
+import { plants, foliage } from "./foliage.js?v=rush40";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush33";
-import * as T from "./engine.js?v=rush33";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush40";
+import * as T from "./engine.js?v=rush40";
 import {
   sky,
   lighting,
@@ -15,7 +15,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush33";
+} from "./world.js?v=rush40";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -286,6 +286,64 @@ function chunk(start) {
       const bridge = canyon && s >= R.bridgeStart && s < R.bridgeEnd;
       const gap = !vegas && !canyon && s >= 7260 && s < 7295,
         tunnel = R.tunnelAt(m);
+      if (!vegas && !canyon && s >= 7245 && s < 7260) {
+        for (const f of [-1, 1])
+          box(
+            0xffb31e,
+            X + f * (w + 0.38),
+            Y + 0.093,
+            Z,
+            0.54,
+            0.14,
+            5.05,
+            0,
+            0,
+            pitch,
+          );
+      }
+      // The exposed span is open below the ramp. Close the underside of
+      // each approach and give the airborne camera a water surface to see.
+      if (gap && s === 7260) {
+        const level = y(7275) - 6;
+        box(0x26596e, x(7275), level, -7275, 380, 0.4, 98);
+        for (let i = 1; i <= 250; i++) {
+          const n = Math.sin(i * 3.79);
+          box(
+            i % 5 ? 0x467987 : 0xe7a67c,
+            x(7275) + n * 57,
+            level + 0.23,
+            -7275 + Math.cos(i * 31) * 25,
+            0.51 + 1.7 * Math.abs(n),
+            0.024,
+            0.095 + n * 0.045,
+          );
+        }
+        for (const edge of [7260, 7295]) {
+          const z = edge === 7260 ? edge - 1 : edge + 1;
+          box(0x514955, x(z), y(edge) - 0.86, -z, 2 * width(z) + 6, 1.53, 2.1);
+          for (const f of [-1, 1]) {
+            box(0x726169, x(z) + f * 5, y(edge) - 4, -z, 2.4, 8, 2);
+            box(
+              0xffb62f,
+              x(edge) + f * (width(edge) + 1.4),
+              y(edge) + 0.58,
+              -edge,
+              0.48,
+              1.2,
+              0.4,
+            );
+            light(
+              x(edge) + f * (width(edge) + 1.4),
+              y(edge) + 1.28,
+              -edge,
+              0.46,
+              0.21,
+              0.46,
+              0xff5235,
+            );
+          }
+        }
+      }
       if (!gap) {
         for (let f of [-1, 1]) {
           slab(
@@ -825,10 +883,6 @@ function buildDetails() {
         Y = y(s);
       if (k === "rock") part(rock, 0x503a43, X, Y + 0.7, -s, 1.3, 1, 1);
       else if (k === "water") box(0x559ebb, X, Y + 0.04, -s, 4, 0.04, 9);
-      else {
-        part(pole, 0xf85716, X, Y + 0.6, -s, 0.48, 1.2, 0.48);
-        light(X, Y + 0.7, -s, 0.92, 0.22, 0.94, 0xffeedd);
-      }
     }
     for (const [a, b, f] of R.cuts) {
       sign(a, f * (width(a) + 2), 3, 4, 1.3, "CUT  ↑", "#ebaf20", "#211732");
@@ -1057,6 +1111,7 @@ export function render(g, view, look, intro, ghost) {
   );
   lighting(R, g, climate, dark, tunnel, scene.fog);
   debris(g);
+  roadside(scene, R, g);
   wildlife(g);
   lamps(g, climate, tunnel);
   const base = floor(s / 200) * 200;
@@ -1148,13 +1203,15 @@ export function render(g, view, look, intro, ghost) {
   player.visible = view !== 2 && !look;
   player.position.set(
     X,
-    Y + g.h + (g.effect === "flip" ? sin(spin * 2.094) * 2.7 : 0),
+    Y + g.h + (g.effect === "flip" ? sin((spin * Math.PI) / 1.5) * 0.97 : 0),
     -s,
   );
   player.rotation.set(
-    atan((y(s + 4) - Y) / 4) + (g.mini ? 0.19 : 0),
+    g.flight && !o.motion
+      ? g.pitch
+      : atan((y(s + 4) - Y) / 4) + (g.mini ? 0.19 : 0),
     -a - R.bodyAngle(g, spin),
-    g.effect === "flip" ? spin * 4.19 : 0,
+    g.effect === "flip" ? spin * 4.19 * g.damageSide : o.motion ? 0 : g.bank,
     "YXZ",
   );
   wrap(player);
@@ -1200,6 +1257,14 @@ export function render(g, view, look, intro, ghost) {
         (view === 1 ? 3.9 : view === 2 ? 1 : 2.1),
       tz,
     );
+  }
+  const drama =
+    o.motion || view === 2 || look ? 0 : Math.max(0, (g.impact - 0.38) / 0.62);
+  if (drama > 0) {
+    cam.translateZ(drama * 2.45);
+    cam.translateX(drama * g.damageSide * 0.95);
+    cam.rotateZ(drama * g.damageSide * 0.094);
+    cam.rotateY(drama * g.damageSide * 0.104);
   }
   cam.fov =
     (cam.aspect < 1 ? 80 : 62) +

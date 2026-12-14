@@ -58,10 +58,12 @@ for (const type of [{}, { truck: true }, { van: true }]) {
 // A jump clears a sedan but not the roof of a box truck.
 for (const truck of [false, true]) {
   const g = scenario();
-  g.flight = 0.8;
+  g.flight = 20;
+  g.h = 2.45;
+  g.vertical = 1;
   g.traffic = [traffic(104, 0, 25, { truck })];
   step(g, 1);
-  assert.equal(g.h, 10 * g.flight * (1.12 - g.flight));
+  assert(g.h > 2.45 && g.h < 2.48);
   if (!truck) assert(g.s > 100.9 && g.traffic[0].s < 104.5);
   else assert(g.traffic[0].s - g.s > 5);
   step(g, 90);

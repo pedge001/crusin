@@ -12,6 +12,14 @@ Use HTTPS on Railway or GitHub Pages, or localhost for development. The title sc
 
 Deploy the entire root together. When publishing changes to cached assets, bump the release identifier in `sw.js` and update its file list for new assets. Close all game tabs and relaunch to activate a waiting release. The worker never intercepts leaderboard requests.
 
+## Impacts and flight • 4.0
+
+Roadwork barriers, cones, drums, wooden fences, crates, mailboxes and small roadside signs can break. Flying pieces can knock down nearby props. Permanent road boundaries remain solid. The player car shows temporary panel damage, glass cracks and loose bumper movement after impacts. Reduce motion suppresses camera kicks and flying fragments. Reduce flash suppresses sparks.
+
+Approach the Highway 101 bridge ramp at 90 mph or faster. Ease off steering at takeoff and use small corrections in flight. A stable landing on the pavement earns 12 boost. A rough landing costs speed and briefly reduces control. The car rights itself after a rollover. The results screen includes clean landings and broken objects.
+
+Physics changes start new personal ghost records for each track. Existing times stay on the boards. Deploy the complete project, including roadside.js and the new server, together.
+
 ## Graphics 3.3
 
 All three player cars have new paint, glass, wheel and light details. In Auto and Cinematic, a rear-facing camera captures nearby scenery for reflections on the player car. Performance mode, reduced motion and lower adaptive resolutions use simpler reflections.

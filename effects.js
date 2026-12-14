@@ -1,4 +1,5 @@
-import * as T from "./engine.js?v=rush33";
+import { roadsideParts } from "./roadside.js?v=rush40";
+import * as T from "./engine.js?v=rush40";
 
 // Light-space depth from cars, scenery and alpha-tested tree silhouettes.
 // The road is on its own layer and only receives the projected shadow.
@@ -245,7 +246,12 @@ export function trails(scene, R, g, player) {
     g.v > 11 &&
     !g.opts.reducedWeather;
   const idle = g.v < 6 && g.t % 4 === 0;
-  if (!slide && !wet && !idle && !g.nitro) return;
+  const dust =
+    (g.off ||
+      g.compression > 0.12 ||
+      g.fragments.some((f) => !f.spark && f.life > 1.38)) &&
+    g.v > 5;
+  if (!slide && !wet && !idle && !g.nitro && !dust) return;
   for (const f of [-1, 1]) {
     let p = particles.find((o) => !o.visible);
     if (!p) {
@@ -262,16 +268,16 @@ export function trails(scene, R, g, player) {
       scene.add(p);
     }
     p.visible = true;
-    const exhaust = !slide && !wet;
+    const exhaust = !slide && !wet && !dust;
     p.position
       .set(f * (exhaust ? 0.65 : 0.86), 0.27, exhaust ? 2.44 : 1.95)
       .applyQuaternion(player.quaternion)
       .add(player.position);
     p.userData = {
       age: 0,
-      life: idle ? 0.62 : 0.34,
+      life: dust ? 0.52 : idle ? 0.62 : 0.34,
       grow: exhaust ? 1.5 : 4.6,
-      strength: slide ? 0.37 : wet ? 0.2 : 0.16,
+      strength: dust ? 0.38 : slide ? 0.37 : wet ? 0.2 : 0.16,
       velocity: new T.Vector3(
         f * (0.6 + Math.random()),
         0.6 + Math.random(),
@@ -281,7 +287,99 @@ export function trails(scene, R, g, player) {
     p.scale.setScalar(0.21);
     p.material.opacity = p.userData.strength;
     p.material.color.set(
-      g.nitro && exhaust ? 0x85deff : wet ? 0xafc8e2 : 0xccc7bb,
+      dust
+        ? 0xe2b78e
+        : g.nitro && exhaust
+          ? 0x85deff
+          : wet
+            ? 0xafc8e2
+            : 0xccc7bb,
     );
+  }
+}
+
+// A fixed number of draw calls, independent of the number of shards.
+const batches = {};
+const solid = new T.MeshLambertMaterial(),
+  hot = new T.MeshBasicMaterial();
+const paint = new T.Color();
+function batch(scene, name, geometry, capacity) {
+  const mesh = new T.InstancedMesh(
+    geometry,
+    name === "spark" ? hot : solid,
+    capacity,
+  );
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  scene.add(mesh);
+  batches[name] = mesh;
+}
+export function roadside(scene, R, g) {
+  if (!batches.box) {
+    batch(scene, "box", new T.BoxGeometry(), 720);
+    batch(scene, "round", new T.CylinderGeometry(0.5, 0.5, 1, 14), 128);
+    batch(scene, "cone", new T.CylinderGeometry(0.065, 0.5, 1, 12), 64);
+    batch(scene, "roof", new T.SphereGeometry(0.5, 12, 6), 48);
+    batch(scene, "spark", new T.BoxGeometry(), 200);
+  }
+  for (const m of Object.values(batches)) m.count = 0;
+  let X, Y, Z, a;
+  function place(c, x, y, z, w, h, l, angle = 0, shape = "box", spin = 0) {
+    const m = batches[shape];
+    if (m.count >= m.instanceMatrix.count) return;
+    dummy.position.set(
+      X + x * Math.cos(a) + z * Math.sin(a),
+      Y + y,
+      Z + z * Math.cos(a) - x * Math.sin(a),
+    );
+    dummy.rotation.set(spin, a, angle, "YXZ");
+    dummy.scale.set(w, h, l);
+    dummy.updateMatrix();
+    m.setMatrixAt(m.count, dummy.matrix);
+    m.setColorAt(m.count++, paint.set(c));
+  }
+  for (const p of R.props) {
+    if (Math.abs(p.s - g.s) > 240 || g.broken.has(p.id)) continue;
+    [X, Z] = R.world(p.s, p.d);
+    Y = R.y(p.s);
+    a = -R.yaw(p.s) - R.bridgeAngle(p.s);
+    roadsideParts(p, place);
+  }
+  for (const p of g.fragments) {
+    if (g.opts.motion || (p.spark && g.opts.flash)) continue;
+    [X, Z] = R.world(p.s, p.d);
+    Y = R.y(p.s) + p.h;
+    a = -R.yaw(p.s) - R.bridgeAngle(p.s);
+    const u = Math.min(1, p.life * 3);
+    if (p.spark)
+      place(
+        0xffc35a,
+        0,
+        0,
+        0,
+        0.029 * u,
+        0.024 * u,
+        0.45 * u,
+        0,
+        "spark",
+        Math.atan2(p.up, p.vs),
+      );
+    else
+      place(
+        p.color,
+        0,
+        0,
+        0,
+        0.26 * u,
+        0.105 * u,
+        0.32 * u,
+        p.angle,
+        "box",
+        p.angle * 0.73,
+      );
+  }
+  for (const m of Object.values(batches)) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 }
