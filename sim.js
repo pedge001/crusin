@@ -1,51 +1,106 @@
 // Shared 60 Hz simulation. Distances in metres, speed in m/s.
-function makeTrack(canyon) {
+// Multipliers are relative to the original sedan. Speed is in m/s.
+const garage = [
+  {
+    name: "Rosso GT",
+    body: "Sport sedan",
+    color: "#f41e2d",
+    speed: 65,
+    accel: 1,
+    handling: 1,
+    boost: 1,
+  },
+  {
+    name: "Apex RS",
+    body: "Track coupe",
+    color: "#ffab09",
+    speed: 69,
+    accel: 0.89,
+    handling: 0.91,
+    boost: 0.84,
+  },
+  {
+    name: "Tempest X",
+    body: "Sport wagon",
+    color: "#00bedf",
+    speed: 62,
+    accel: 1.18,
+    handling: 0.87,
+    boost: 1.22,
+  },
+];
+function makeTrack(id) {
+  const canyon = id === "canyon",
+    vegas = id === "vegas",
+    hard = canyon || vegas;
   const { sin, cos, min, max, abs, floor, round } = Math;
   const clamp = (v, l, h) => min(h, max(l, v));
-  const segments = canyon
-    ? [0, 1400, 2700, 3900, 5300, 6300]
-    : [0, 1000, 2000, 3000, 4800, 6300, 7900, 10100, 11000];
-  const names = canyon
+  const segments = vegas
+    ? [0, 1000, 2200, 3500, 4750, 5950]
+    : canyon
+      ? [0, 1400, 2700, 3900, 5300, 6300]
+      : [0, 1000, 2000, 3000, 4800, 6300, 7900, 10100, 11000];
+  const names = vegas
     ? [
-        "Arizona • Canyon Rim",
-        "New Mexico • Shiprock",
-        "Colorado • Wolf Creek",
-        "High Plains",
-        "Wyoming • Bighorns",
-        "South Dakota • Black Hills",
+        "Redlands • State Street",
+        "Cajon Pass",
+        "Mojave • Baker",
+        "Mountain Pass",
+        "Las Vegas Valley",
+        "The Strip",
       ]
-    : [
-        "Four Level • Los Angeles",
-        "Hollywood Freeway",
-        "Cahuenga Pass",
-        "San Fernando Valley",
-        "Conejo Grade",
-        "Oxnard Plain",
-        "Rincon Coast",
-        "Santa Barbara",
-        "Gaviota Canyon",
-      ];
-  const gates = canyon
-      ? [1400, 2700, 3900, 5300, 6300, 7300]
-      : [3000, 4800, 6300, 7900, 10100, 12000],
-    bonus = canyon ? [22, 22, 22, 22, 22, 0] : [38, 32, 34, 46, 40, 0];
-  const posts = canyon
+    : canyon
+      ? [
+          "Arizona • Canyon Rim",
+          "New Mexico • Shiprock",
+          "Colorado • Wolf Creek",
+          "High Plains",
+          "Wyoming • Bighorns",
+          "South Dakota • Black Hills",
+        ]
+      : [
+          "Four Level • Los Angeles",
+          "Hollywood Freeway",
+          "Cahuenga Pass",
+          "San Fernando Valley",
+          "Conejo Grade",
+          "Oxnard Plain",
+          "Rincon Coast",
+          "Santa Barbara",
+          "Gaviota Canyon",
+        ];
+  const gates = vegas
+      ? [1000, 2200, 3500, 4750, 5950, 6950]
+      : canyon
+        ? [1400, 2700, 3900, 5300, 6300, 7300]
+        : [3000, 4800, 6300, 7900, 10100, 12000],
+    bonus = hard ? [22, 22, 22, 22, 22, 0] : [38, 32, 34, 46, 40, 0];
+  const posts = vegas
     ? [
-        "Monument Valley",
-        "High Desert",
-        "Wolf Creek Pass",
-        "High Plains",
-        "Bighorn Crossing",
-        "Mount Rushmore",
+        "Devore",
+        "Barstow",
+        "Baker",
+        "Primm",
+        "South Strip",
+        "Downtown Las Vegas",
       ]
-    : [
-        "Hollywood Split",
-        "Valley Line",
-        "Conejo Descent",
-        "Ventura River",
-        "Rincon Point",
-        "Gaviota Pass",
-      ];
+    : canyon
+      ? [
+          "Monument Valley",
+          "High Desert",
+          "Wolf Creek Pass",
+          "High Plains",
+          "Bighorn Crossing",
+          "Mount Rushmore",
+        ]
+      : [
+          "Hollywood Split",
+          "Valley Line",
+          "Conejo Descent",
+          "Ventura River",
+          "Rincon Point",
+          "Gaviota Pass",
+        ];
   const handles = [
     "Lupe",
     "Gridlock",
@@ -63,14 +118,28 @@ function makeTrack(canyon) {
     return 0;
   }
   const lanes = (s) =>
-    canyon
-      ? [4, 4, 3, 4, 2, 2][segment(s)]
-      : [6, 6, 4, 6, 4, 4, 4, 4, 3][segment(s)] - (s > 11540 ? 1 : 0);
+    vegas
+      ? s < 390
+        ? 2
+        : s < 1050
+          ? 4
+          : s < 1480
+            ? 3
+            : s < 5830
+              ? 4
+              : s < 6590
+                ? 3
+                : 2
+      : canyon
+        ? [4, 4, 3, 4, 2, 2][segment(s)]
+        : [6, 6, 4, 6, 4, 4, 4, 4, 3][segment(s)] - (s > 11540 ? 1 : 0);
   function width(s) {
     let w = lanes(s) * 1.85;
-    for (const z of canyon
-      ? [2700, 3900, 5300]
-      : [2000, 3000, 4800, 11000, 11540])
+    for (const z of vegas
+      ? [390, 1050, 1480, 5830, 6590]
+      : canyon
+        ? [2700, 3900, 5300]
+        : [2000, 3000, 4800, 11000, 11540])
       if (abs(s - z) < 80)
         w =
           1.85 *
@@ -81,6 +150,16 @@ function makeTrack(canyon) {
     return w;
   }
   function x(s) {
+    if (vegas) {
+      const bend = (a, b) => hill(s, a - 160, a) * (1 - hill(s, b, b + 160));
+      return (
+        13 * sin(s / 152) +
+        bend(395, 700) * 22 * sin(s / 85) +
+        bend(885, 1710) * 18 * sin(s / 74) +
+        bend(3500, 4370) * 18 * sin(s / 82) +
+        bend(5740, 6530) * 14 * sin(s / 67)
+      );
+    }
     if (canyon) {
       const bell = (a, b) => hill(s, a - 140, a) * (1 - hill(s, b, b + 140));
       const u = Math.min(s, 7140);
@@ -104,6 +183,16 @@ function makeTrack(canyon) {
     return clamp((s - a) / (b - a), 0, 1);
   }
   function y(s) {
+    if (vegas)
+      return (
+        1.4 * sin(s / 162) +
+        41 * hill(s, 810, 1430) -
+        33 * hill(s, 1430, 1900) +
+        24 * hill(s, 3460, 3850) -
+        19 * hill(s, 3850, 4120) +
+        15 * hill(s, 4120, 4340) -
+        25 * hill(s, 4340, 4720)
+      );
     if (canyon)
       return (
         2 * sin(s / 210) -
@@ -142,63 +231,119 @@ function makeTrack(canyon) {
       -bridgeStart + (u - bridgeRadius) * sin(a),
     ];
   }
-  const cuts = canyon
+  const cuts = vegas
     ? [
-        [3290, 3360, 1],
-        [1440, 1590, 1],
-        [2360, 2560, -1],
-        [5650, 5770, 1],
+        [638, 772, 1],
+        [2460, 2670, -1],
+        [4290, 4490, 1],
       ]
-    : [
-        [2370, 2590, 1],
-        [5120, 5530, -1],
-        [6550, 6800, 1],
-        [8610, 8900, -1],
-      ];
-  const jumps = canyon ? [335, 3350, 3640] : [2660, 5620, 7260];
-  const obstacles = canyon
-    ? [
-        [420, 6, "rock"],
-        [815, -6, "rock"],
-        [2880, 4, "rock"],
-        [3520, -4, "rock"],
-        [5915, 3, "rock"],
-        [6810, -3, "rock"],
-      ]
-    : [
-        [3610, 2, "water"],
-        [11240, -2, "rock"],
-        [11365, 3, "rock"],
-        [11505, -1, "rock"],
-      ];
-  if (!canyon)
+    : canyon
+      ? [
+          [3290, 3360, 1],
+          [1440, 1590, 1],
+          [2360, 2560, -1],
+          [5650, 5770, 1],
+        ]
+      : [
+          [2370, 2590, 1],
+          [5120, 5530, -1],
+          [6550, 6800, 1],
+          [8610, 8900, -1],
+        ];
+  const jumps = vegas
+    ? [1430, 3850, 4340]
+    : canyon
+      ? [335, 3350, 3640]
+      : [2660, 5620, 7260];
+  const obstacles = vegas
+    ? []
+    : canyon
+      ? [
+          [420, 6, "rock"],
+          [815, -6, "rock"],
+          [2880, 4, "rock"],
+          [3520, -4, "rock"],
+          [5915, 3, "rock"],
+          [6810, -3, "rock"],
+        ]
+      : [
+          [3610, 2, "water"],
+          [11240, -2, "rock"],
+          [11365, 3, "rock"],
+          [11505, -1, "rock"],
+        ];
+  if (vegas)
+    for (const [z, d] of [
+      [5250, 5.8],
+      [6210, -4.35],
+    ])
+      for (let i = 0; i < 7; i++)
+        obstacles.push([z + i * 9, d, i === 4 ? "barrier" : "cone"]);
+  if (!hard)
     for (let i = 0; i < 12; i++)
       obstacles.push(
         [5050 + i * 33, -5.7 + (i % 3) * 0.4, "cone"],
         [6950 + i * 19, 6 - i * 0.24, "barrel"],
       );
   const total = gates[5];
-  const tunnels = canyon
-    ? [
-        [3070, 3270],
-        [6450, 6530],
-        [7150, 7300],
-      ]
-    : [[11700, 11830]];
+  const tunnels = vegas
+    ? []
+    : canyon
+      ? [
+          [3070, 3270],
+          [6450, 6530],
+          [7150, 7300],
+        ]
+      : [[11700, 11830]];
   const tunnelAt = (s) => tunnels.some(([a, b]) => s >= a && s < b);
   const crossings = canyon
     ? [5410, 5600, 5800, 5990, 6190, 6370, 6620, 6850, 7060]
     : [];
-  const challenges = [
-    "Dust front",
-    "Midnight",
-    "Snow grip",
-    "Wildlife rush",
-    "Plains sprint",
-  ];
+  const challenges = vegas
+    ? [
+        "Dust storm alley",
+        "Monsoon downpour",
+        "Double trouble",
+        "Neon night only",
+        "Clear skies",
+        "Strip rush hour",
+      ]
+    : ["Dust front", "Midnight", "Snow grip", "Wildlife rush", "Plains sprint"];
+  // Seeded by the server (or locally when offline). The storm is a spatial
+  // interval, so a replay encounters exactly the same front and gusts.
+  function stormFor(seed, modifier) {
+    if (modifier === 4) return null;
+    let state = seed >>> 0;
+    const random = () =>
+      ((state = Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const length = modifier === 0 ? 1600 : 1200;
+    const start =
+      1390 + floor(random() * (min(4865, 5950 - length) - 1390 + 1));
+    const rain = modifier === 1 || (modifier !== 0 && random() < 0.3);
+    return { start, end: start + length, rain, phase: random() * Math.PI * 2 };
+  }
   function weather(g) {
     const s = g.s,
       mode = g.modifier;
+    if (vegas) {
+      const f = g.storm;
+      const intensity = f
+        ? hill(s, f.start, f.start + 105) * (1 - hill(s, f.end - 105, f.end))
+        : 0;
+      const warning =
+        f && s >= f.start - (g.opts.early ? 240 : 155) && s < f.start;
+      const rain = intensity > 0 && f.rain,
+        dust = intensity > 0 && !rain;
+      return {
+        night: s >= 5580 || mode === 3,
+        intensity,
+        warning,
+        rain,
+        dust,
+        gust: dust ? 0.86 * intensity * sin(f.phase + s / 55) : 0,
+        grip: 1 - intensity * (rain ? 0.12 : 0.1),
+      };
+    }
     const dust = (s > 1765 && s < 2430) || mode === 0;
     const snow = (s >= 5300 && s < 7150) || mode === 2;
     const night = s >= 5300 || mode === 1;
@@ -327,14 +472,19 @@ function makeTrack(canyon) {
   }
   function create(opts = {}) {
     const seed = opts.daily ? Number(opts.daily) % 997 : 1;
+    const modifier =
+      hard && opts.daily ? Number(opts.daily) % challenges.length : -1;
+    const runSeed = vegas ? (opts.daily || opts.seed || 0) >>> 0 : 0;
     return {
       s: 0,
       d: 0,
       v: 0,
       h: 0,
       t: 0,
-      track: canyon ? "canyon" : "coast",
-      modifier: canyon && opts.daily ? Number(opts.daily) % 5 : -1,
+      track: id,
+      car: Number.isInteger(opts.car) && garage[opts.car] ? opts.car : 0,
+      modifier,
+      storm: vegas ? stormFor(runSeed, modifier) : null,
       clean: 0,
       debris: [],
       hazards: canyon
@@ -345,7 +495,7 @@ function makeTrack(canyon) {
         z,
         side: (seed + i) % 2 ? 1 : -1,
       })),
-      time: (canyon ? 30 : 65) * (opts.easy ? 1.3 : 1),
+      time: (hard ? 30 : 65) * (opts.easy ? 1.3 : 1),
       gate: 0,
       seg: 0,
       rank: 10,
@@ -370,9 +520,9 @@ function makeTrack(canyon) {
       rivals: handles.map((name, i) => ({
         name,
         i,
-        s: 11 + floor(i / 3) * 13 + (i % 3) * 3,
-        d: gridLines[i],
-        line: gridLines[i],
+        s: vegas ? 11 + i * 7 : 11 + floor(i / 3) * 13 + (i % 3) * 3,
+        d: vegas ? (i % 2 ? -1.66 : 1.66) : gridLines[i],
+        line: vegas ? (i % 2 ? -1.66 : 1.66) : gridLines[i],
         v: 0,
         ai: true,
       })),
@@ -384,9 +534,19 @@ function makeTrack(canyon) {
   // Coordinates are (distance along the course, horizontal lane offset).
   // Project both bodies onto a common road tangent and normal. A simple
   // lane-distance check misses corners on bends and during a drift.
+  const parking = vegas
+    ? Array.from({ length: 16 }, (_, i) => ({
+        s: 18 + i * 21,
+        i,
+        parkAngle: 0.32 * (i % 2 ? -1 : 1),
+        d: (i % 2 ? -1 : 1) * 5.98,
+        v: 0,
+        fixed: true,
+      }))
+    : [];
   const patrol = Object.freeze({
-    s: canyon ? 4610 : 4100,
-    d: canyon ? 8.5 : 12,
+    s: vegas ? 5770 : canyon ? 4610 : 4100,
+    d: vegas ? 8.7 : canyon ? 8.5 : 12,
     v: 0,
     fixed: true,
   });
@@ -413,7 +573,10 @@ function makeTrack(canyon) {
     let lateral = 0,
       forward = 0;
     for (const car of [a, b]) {
-      const angle = yaw(car.s) - heading + (car === g ? bodyAngle(g) : 0);
+      const angle =
+        yaw(car.s) -
+        heading +
+        (car === g ? bodyAngle(g) : -(car.parkAngle || 0));
       const u = abs(cos(angle)),
         v = abs(sin(angle));
       const halfWidth =
@@ -446,6 +609,7 @@ function makeTrack(canyon) {
       a.d = clamp(a.d, -limit, limit);
     }
     if (cars.some((a) => abs(a.s - patrol.s) < 8)) cars.push(patrol);
+    if (vegas && g.s < 440) cars.push(...parking);
     cars.sort((a, b) => a.s - b.s);
     // Iterative position constraints let a car transmit a push through
     // a whole queue. Damage immunity never disables these constraints.
@@ -470,7 +634,7 @@ function makeTrack(canyon) {
           if (!lateral && closing > 0) {
             const impulse = closing * (front.truck ? 0.61 : 0.78);
             front.v = min(
-              front.ai ? 65 * (canyon ? 1.05 : 1.08) : front === g ? 81.25 : 69,
+              front.ai ? 65 * (hard ? 1.05 : 1.08) : front === g ? 81.25 : 69,
               front.v + impulse,
             );
             rear.v = max(0, front.v - min(2, closing * 0.09));
@@ -535,7 +699,7 @@ function makeTrack(canyon) {
     }
     // For a completely boxed-in pileup, place each remaining body in
     // the nearest free gap behind it, keeping already placed cars fixed.
-    const placed = [patrol];
+    const placed = [patrol, ...parking];
     for (let i = cars.length - 1; i >= 0; i--) {
       const car = cars[i];
       if (car.fixed) continue;
@@ -548,6 +712,7 @@ function makeTrack(canyon) {
     }
   }
   function tick(g, bits) {
+    const spec = garage[g.car];
     if (g.done) return;
     const { opts } = g,
       dt = 1 / 60,
@@ -576,9 +741,15 @@ function makeTrack(canyon) {
       g.lastGas = g.t;
     }
     g.prev = bits;
-    const climate = canyon ? weather(g) : null;
-    const grade = canyon ? (y(g.s + 8) - y(g.s)) / 8 : 0;
-    const grip = climate?.snow ? 0.75 : climate?.dust ? 0.92 : 1;
+    const climate = hard ? weather(g) : null;
+    const grade = hard ? (y(g.s + 8) - y(g.s)) / 8 : 0;
+    const grip = vegas
+      ? climate.grip
+      : climate?.snow
+        ? 0.75
+        : climate?.dust
+          ? 0.92
+          : 1;
     const w = width(g.s),
       edge = abs(g.d) - w;
     const cut = cuts.find(
@@ -597,7 +768,7 @@ function makeTrack(canyon) {
     }
     g.nitro = !!(bits & 8 && g.boost > 0 && !g.lock && !g.spin);
     if (g.nitro) {
-      g.boost -= dt * 27;
+      g.boost -= (dt * 27) / spec.boost;
       if (g.boost <= 0) g.lock = 1.5;
     }
     const spiral = canyon && g.s >= bridgeStart && g.s < bridgeEnd;
@@ -612,8 +783,12 @@ function makeTrack(canyon) {
           : gas || g.nitro || g.mini
             ? 10.8 - g.v * 0.119
             : -6;
-      if (canyon) {
+      if (hard) {
         if (gas && !brake) acc += g.s < 160 ? 7.8 : g.v < 57 ? 1.2 : 0;
+        if (vegas) {
+          g.d += climate.gust * dt * min(1, g.v / 15);
+          if (opts.brake && abs(curve) > 0.002 && g.v > 47) acc = -14;
+        }
         if (spiral && g.v > 44 && !g.slide) acc -= 8;
         acc -= grade * 17;
         if (climate.wind)
@@ -621,6 +796,7 @@ function makeTrack(canyon) {
         if (opts.brake && g.s > 5300 && abs(curve) > 0.003 && g.v > 48)
           acc = -19;
       }
+      if (acc > 0) acc *= spec.accel;
       if (g.nitro || g.mini) acc += 16;
       if (g.slide) acc -= 3;
       if (g.off) acc -= g.v * 0.16 + 1;
@@ -630,7 +806,20 @@ function makeTrack(canyon) {
         0,
         g.nitro || g.mini
           ? 81.25
-          : max(65 + clamp(-grade * 48, 0, 3.25), g.v - 14 * dt),
+          : max(
+              vegas
+                ? min(
+                    spec.speed + clamp(-grade * 48, 0, 3.25),
+                    g.s < 370
+                      ? 36
+                      : g.s > 5850
+                        ? 46
+                        : spec.speed + clamp(-grade * 48, 0, 3.25),
+                  ) *
+                    (1 - climate.intensity * (climate.rain ? 0.02 : 0.03))
+                : spec.speed + clamp(-grade * 48, 0, 3.25),
+              g.v - 14 * dt,
+            ),
       );
       const pull =
         steer || opts.assist === "off"
@@ -640,7 +829,11 @@ function makeTrack(canyon) {
       g.d +=
         dt *
         min(1, g.v / 10) *
-        (g.turn * (g.slide ? 12 : 9.3) * (g.off ? 0.7 : 1) * grip +
+        (g.turn *
+          spec.handling *
+          (g.slide ? 12 : 9.3) *
+          (g.off ? 0.7 : 1) *
+          grip +
           pull -
           curve * g.v * g.v * 0.32 * assist * (g.slide ? 0.36 : 1));
     }
@@ -652,7 +845,18 @@ function makeTrack(canyon) {
       g.immune = type === "flip" ? 3 : 2.2;
       g.spin = type === "flip" ? 1.5 : type === "spin" ? 0.72 : 0.22;
       g.v = vehicle
-        ? g.v * (type === "scrape" ? 0.965 : type === "flip" ? 0.62 : 0.92)
+        ? g.v *
+          (vegas
+            ? type === "scrape"
+              ? 0.875
+              : type === "flip"
+                ? 0.6
+                : 0.8
+            : type === "scrape"
+              ? 0.965
+              : type === "flip"
+                ? 0.62
+                : 0.92)
         : type === "flip"
           ? 29
           : type === "spin"
@@ -696,8 +900,41 @@ function makeTrack(canyon) {
           emit("Clipped " + k);
         }
       }
+    if (vegas) {
+      const front = g.storm;
+      if (front && !g.warned && g.s >= front.start - (opts.early ? 240 : 155)) {
+        emit(front.rain ? "Storm rolling in!" : "Dust storm ahead!");
+        g.warned = true;
+      }
+      for (const [z, msg] of [
+        [350, "I-10 • Freeway connector"],
+        [1400, "Cajon Summit"],
+        [3180, "Baker"],
+        [4740, "Welcome to Nevada"],
+        [5100, "Roadwork • keep left"],
+        [5800, "Welcome to Las Vegas"],
+        [6100, "Roadwork • keep right"],
+        [6600, "Downtown"],
+      ])
+        if (old < z && g.s >= z) emit(msg);
+      g.debris = [];
+      for (const [z, dir] of [
+        [2630, 1],
+        [3080, -1],
+        [4125, 1],
+      ]) {
+        if (abs(g.s - z) > 100) continue;
+        const d = dir * 8 * sin(g.t / 105 + z);
+        g.debris.push({ s: z, d, type: "brush", age: g.t / 60 });
+        if (old < z && g.s >= z && abs(g.d - d) < 1.4) {
+          g.v *= 0.94;
+          g.push = dir * 3;
+          emit("Tumbleweed!");
+        }
+      }
+    }
     if (canyon) canyonStep(g, old, emit);
-    if (!canyon && old < 4100 && g.s >= 4100 && g.v > 53)
+    if (!hard && old < 4100 && g.s >= 4100 && g.v > 53)
       emit("Speed camera • Nice photo!");
     const seg = segment(g.s);
     if (seg !== g.seg) {
@@ -710,6 +947,44 @@ function makeTrack(canyon) {
         j = segment(z),
         n = lanes(z),
         lane = (i * 7 + g.seed + floor(i / 4)) % n;
+      if (vegas) {
+        const city = z > 5350,
+          taxi = city && i % 4 === 0,
+          bus = city && i % 5 === 1,
+          limo = city && i % 5 === 2 && !taxi;
+        const truck =
+          bus ||
+          limo ||
+          (!city && z > 500 && (i % 5 === 1 || (j === 1 && i % 3 === 0)));
+        const delivery = z < 360 && i === 1;
+        const frac = delivery ? 0.52 : ((lane + 0.5) / n) * 2 - 1;
+        if (z < total - 45)
+          g.traffic.push({
+            s: z,
+            d: frac * width(z),
+            i,
+            frac,
+            truck,
+            bus,
+            taxi,
+            limo,
+            delivery,
+            van: delivery || (!truck && !taxi && i % 4 === 0),
+            v: delivery
+              ? 6
+              : bus
+                ? 16
+                : truck
+                  ? j === 1
+                    ? 17
+                    : 23
+                  : 24 + (i % 11),
+          });
+        g.next +=
+          [68, 59, 62, 60, 57, 44][j] *
+          (g.modifier === 2 || (g.modifier === 5 && city) ? 0.8 : 1);
+        continue;
+      }
       const truck = canyon
         ? i % 6 === 1 || (j === 2 && i % 4 === 0)
         : i % 5 === 1 || (j === 4 && i % 3 === 0);
@@ -733,13 +1008,33 @@ function makeTrack(canyon) {
           ? [51, 45, 68, 43, 90, 107][j]
           : [45, 32, 38, 31, 44, 67, 68, 51, 96][j]) * (opts.daily ? 0.83 : 1);
     }
-    if (!canyon && old < 4920 && g.s >= 4920)
+    if (!hard && old < 4920 && g.s >= 4920)
       g.traffic.push({ s: 5550, d: -9, i: 900, v: -29, frac: -1.25 });
     g.traffic = g.traffic.filter((a) => a.s > g.s - 115 && a.s < total + 100);
     for (const a of g.traffic) {
       a.cruise ??= a.v;
       const slow =
         canyon && a.v > 0 && crossings.some((z) => z > a.s && z - a.s < 75);
+      if (vegas) {
+        const curb = a.bus && a.s > 5790 && sin(g.t / 115 + a.i) > 0.58;
+        const stop = a.delivery && g.t < 310;
+        const work = (a.s > 5170 && a.s < 5330) || (a.s > 6140 && a.s < 6280);
+        const cruise = stop ? 0 : curb ? 5 : work ? 17 : a.cruise;
+        a.v += clamp(cruise - a.v, -6 * dt, 4 * dt);
+        a.s += a.v * dt;
+        const drift = a.truck ? 0 : sin(g.t / 93 + a.i) * 1.85;
+        const edge = width(a.s) - 1.18;
+        let aim =
+          curb || (a.taxi && sin(g.t / 74 + a.i) > 0.42)
+            ? edge
+            : a.frac * width(a.s) + drift;
+        if (work) aim = a.s < 5400 ? min(aim, 2.8) : max(aim, -1.5);
+        const rate = (a.taxi ? 3.8 : a.truck ? 1.2 : 1.85) * dt;
+        a.d += clamp(clamp(aim, -edge, edge) - a.d, -rate, rate);
+        if (a.truck && abs(a.d - g.d) < 1.6 && a.s - g.s > 6 && a.s - g.s < 27)
+          g.boost += dt * 9;
+        continue;
+      }
       a.v += clamp((slow ? 13 : a.cruise) - a.v, -3 * dt, 4 * dt);
       a.s += a.v * dt;
       const target = canyon
@@ -760,24 +1055,27 @@ function makeTrack(canyon) {
       const factor =
         g.s > total - 600 || g.spin
           ? 1
-          : 1 + clamp(gap / 150, -1, 1) * (canyon ? 0.03 : 0.06);
+          : 1 + clamp(gap / 150, -1, 1) * (hard ? 0.03 : 0.06);
       const top =
         (57 - a.i * 1.04 + 2 * sin(a.s / 160 + a.i)) *
         factor *
-        (canyon ? 1.03 * (0.78 + 0.22 * grip) : 1);
+        (hard ? 1.03 * (0.78 + 0.22 * grip) : 1);
 
       // Match the track's launch curve with individual throttle response,
       // then blend each driver back into normal racing at their own pace.
       const blend = hill(a.s, launchEnd(a.i), launchEnd(a.i) + 155);
       const throttle = 0.93 + ((a.i * 7) % 11) * 0.014;
       const launchTop = 61 + ((a.i * 7) % 9) * 0.45;
-      const desired = top + (launchTop - top) * (1 - blend);
-      const launchAccel = (10.8 + (canyon ? 7.8 : 0) - a.v * 0.119) * throttle;
+      const desired =
+        vegas && a.s < 370
+          ? min(41 + a.i * 0.27, top)
+          : top + (launchTop - top) * (1 - blend);
+      const launchAccel = (10.8 + (hard ? 7.8 : 0) - a.v * 0.119) * throttle;
       const accel = launchAccel * (1 - blend) + (8 + a.i * 0.25) * blend;
       a.v = clamp(
         a.v + clamp(desired - a.v, -15 * dt, accel * dt),
         0,
-        65 * (canyon ? 1.05 : 1.08),
+        65 * (hard ? 1.05 : 1.08),
       );
 
       let target = a.line;
@@ -789,7 +1087,7 @@ function makeTrack(canyon) {
             continue;
           raceLine = a.d + (a.d > b.d ? 3 : -3);
         }
-        if (canyon && a.i % 5 < 2 && gap < 0 && gap > -10) raceLine = g.d;
+        if (hard && a.i % 5 < 2 && gap < 0 && gap > -10) raceLine = g.d;
         target = blend === 1 ? raceLine : a.line + (raceLine - a.line) * blend;
       }
       const step = (2.7 + 1.68 * blend) * dt * min(1, a.v / 12);
@@ -812,13 +1110,13 @@ function makeTrack(canyon) {
         if (abs(dx) < r + 0.85 && abs(dx) >= r) {
           g.miss++;
           g.boost += 10;
-          emit("Near miss!");
+          emit(vegas && g.s >= 5850 ? "Neon near miss!" : "Near miss!");
         }
       }
       if (delta > 8) a.passed = false;
     }
     g.rank = 1 + g.rivals.filter((a) => a.s > g.s).length;
-    if (g.s >= gates[g.gate] && (!canyon || g.time >= -1e-9)) {
+    if (g.s >= gates[g.gate] && (!hard || g.time >= -1e-9)) {
       g.splits.push(g.t - g.splits.reduce((a, b) => a + b, 0));
       let add = bonus[g.gate] * (opts.easy ? 1.3 : 1);
       g.time += add;
@@ -828,14 +1126,18 @@ function makeTrack(canyon) {
       if (g.gate === 6) g.done = "finish";
     }
     g.boost = clamp(g.boost, 0, 100);
-    if (g.time <= (canyon ? 1e-9 : 0) && !g.done) g.done = "timeout";
+    if (g.time <= (hard ? 1e-9 : 0) && !g.done) g.done = "timeout";
   }
   return {
+    garage,
     world,
     bridgeAngle,
     bridgeStart,
     bridgeEnd,
-    version: canyon ? 2 : 4,
+    id,
+    parking,
+    vegasTrack: vegas,
+    version: vegas ? 1 : canyon ? 2 : 4,
     create,
     total,
     canyonTrack: canyon,
@@ -864,6 +1166,7 @@ function makeTrack(canyon) {
     clamp,
   };
 }
-const Rush = makeTrack(false);
-Rush.canyon = makeTrack(true);
+const Rush = makeTrack("coast");
+Rush.canyon = makeTrack("canyon");
+Rush.vegas = makeTrack("vegas");
 if (typeof module !== "undefined") module.exports = Rush;

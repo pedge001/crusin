@@ -1,4 +1,4 @@
-import { weatherFX } from "./weather.js";
+import { weatherFX } from "./weather.js?v=rush32";
 import {
   startAudio,
   mix,
@@ -6,7 +6,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush30";
+} from "./audio.js?v=rush32";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -119,11 +119,16 @@ function toggleMute() {
   $("#sound").blur();
 }
 $("#sound").onclick = toggleMute;
+function stationName() {
+  return R.vegasTrack
+    ? ["Mojave Surf", "Neon Nights FM", "Jackpot Funk", "Radio off"][station]
+    : stations[station];
+}
 function radio(dir = 1) {
   station = (station + dir + 4) % 4;
   mix(station, muted);
-  $("#radio").textContent = "♫ " + stations[station];
-  if ($("#channel")) $("#channel").textContent = "♫ " + stations[station];
+  $("#radio").textContent = "♫ " + stationName();
+  if ($("#channel")) $("#channel").textContent = "♫ " + stationName();
 }
 function settings() {
   const paused = mode === "paused";
@@ -137,7 +142,9 @@ function settings() {
     ["preview", "Turn preview"],
     ["reducedWeather", "Reduce weather"],
     ["bright", "Brighter nights"],
-    ["early", "Early crossing alerts"],
+    ["early", "Early storm and crossing alerts"],
+    ["softNeon", "Reduce neon glow"],
+    ["quietStreets", "Reduce crowds"],
     ["cones", "Cones instead of wildlife"],
     ["motion", "Reduce motion"],
     ["flash", "Reduce flash"],
@@ -199,6 +206,8 @@ function settings() {
     if (
       paused &&
       [
+        "softNeon",
+        "quietStreets",
         "quality",
         "bright",
         "reducedWeather",
@@ -225,19 +234,78 @@ function layout() {
     ({ cyan: "safe", rose: "safe2", white: "safe3" }[opts.palette] || "");
   $("#touch").className = opts.one ? "one" : "";
 }
-let R = read("lastTrack", "coast") === "canyon" ? Rush.canyon : Rush;
+const tracksById = [Rush, Rush.canyon, Rush.vegas];
+let R = tracksById.find((r) => r.id === read("lastTrack", "coast")) || Rush;
 function trackName(track = R) {
-  return track === Rush ? "Highway 101" : "Grand Canyon Run";
+  return track.vegasTrack
+    ? "Vegas Run"
+    : track === Rush
+      ? "Highway 101"
+      : "Grand Canyon Run";
+}
+function challenge(track) {
+  return track === Rush
+    ? "Heavy traffic"
+    : track.challenges[day % track.challenges.length];
 }
 function ghostKey(group, track = R) {
   return "ghost-v" + track.version + "-" + group;
 }
+let choice = read("garage", 0);
+if (!Number.isInteger(choice) || !Rush.garage[choice]) choice = 0;
+function chooseCar(daily) {
+  const cars = Rush.garage;
+  const metrics = [
+    [
+      "Top speed",
+      "speed",
+      (v) =>
+        Math.round(v * (opts.metric ? 3.6 : 2.237)) +
+        (opts.metric ? " km/h" : " mph"),
+    ],
+    ["Acceleration", "accel", (v) => Math.round(v * 100) + "%"],
+    ["Handling", "handling", (v) => Math.round(v * 100) + "%"],
+    ["Boost", "boost", (v) => ((100 * v) / 27).toFixed(1) + " s"],
+  ];
+  const cards = cars
+    .map((car, i) => {
+      const stats = metrics
+        .map(([label, key, format]) => {
+          const value = car[key],
+            best = Math.max(...cars.map((c) => c[key]));
+          return `<span class="stat"><span>${label}</span><i><i style="width:${(100 * value) / best}%"></i></i><b>${format(value)}</b></span>`;
+        })
+        .join("");
+      return `<button class="ride" id="ride${i}" style="--paint:${car.color}"><span class="model"><small>0${i + 1} &nbsp; / &nbsp; ${car.body}</small><span>${car.name}</span><img src="car${i}.webp" alt=""></span><span class="specs">${stats}</span><span class="drive">Race with ${car.name} ›</span></button>`;
+    })
+    .join("");
+  screen(
+    "garage",
+    "CAR SELECT",
+    `<div class="lineup">${cards}</div><p>Acceleration and handling are relative to the Rosso GT. Boost shows full-tank duration.</p>` +
+      btn("Back", "back", true),
+  );
+  cars.forEach(
+    (car, i) =>
+      ($("#ride" + i).onclick = () => {
+        choice = i;
+        write("garage", choice);
+        start();
+      }),
+  );
+  $("#back").onclick = () => {
+    tracks(daily);
+    $("#" + R.id).focus();
+  };
+  $("#ride" + choice).focus({ preventScroll: true });
+}
+
 function tracks(daily = false) {
   startAudio(opts);
   day = daily ? dayId() : 0;
-  const cards = [Rush, Rush.canyon]
+  const cards = tracksById
     .map((track, i) => {
-      const id = i ? "canyon" : "coast";
+      const id = track.id;
       const best = read(ghostKey(category(day, track), track), null);
       return (
         '<button class="course" id="' +
@@ -245,15 +313,19 @@ function tracks(daily = false) {
         '"><small>0' +
         (i + 1) +
         " &nbsp; / &nbsp; " +
-        (i ? "7.3 KM" : "12 KM") +
+        (track.total / 1000 + " KM") +
         " &nbsp; • &nbsp; PAR " +
         (i ? "2:15.7" : "3:32") +
         "</small>" +
         trackName(track) +
         "<em>" +
-        (i ? "Canyon Rim → Mount Rushmore" : "Los Angeles → Gaviota Pass") +
+        (track.vegasTrack
+          ? "Redlands → Las Vegas"
+          : i
+            ? "Canyon Rim → Mount Rushmore"
+            : "Los Angeles → Gaviota Pass") +
         "</em><em>" +
-        (daily ? (i ? track.challenges[day % 5] : "Heavy traffic") : "") +
+        (daily ? challenge(track) : "") +
         (best ? " &nbsp; PB " + fmt(best.log.length) : daily ? "" : "PB —") +
         "</em></button>"
       );
@@ -264,15 +336,15 @@ function tracks(daily = false) {
     daily ? "DAILY RUN" : "TRACK SELECT",
     '<div class="courses">' +
       cards +
-      "</div><p>Choose a route to race immediately. Beat the clock through five checkpoints.</p>" +
+      "</div><p>Choose a route, then pick your car. Beat the clock through five checkpoints.</p>" +
       btn("Race options", "options", true) +
       btn("Back", "back", true),
   );
-  for (const id of ["coast", "canyon"])
+  for (const { id } of tracksById)
     $("#" + id).onclick = () => {
-      R = id === "coast" ? Rush : Rush.canyon;
+      R = tracksById.find((r) => r.id === id);
       write("lastTrack", id);
-      start();
+      chooseCar(daily);
     };
   $("#options").onclick = () => setup(daily);
   $("#back").onclick = home;
@@ -294,7 +366,7 @@ function setup(daily = false) {
     "setup",
     trackName(),
     btn("Choose track  ›", "race") +
-      btn("♫ " + stations[station], "channel", true) +
+      btn("♫ " + stationName(), "channel", true) +
       btn("Enable tilt", "tilt", true) +
       btn(
         lite ? "Reload for 3D" : "Race in lightweight mode",
@@ -302,16 +374,14 @@ function setup(daily = false) {
         true,
       ) +
       btn("Back", "back", true) +
-      (R !== Rush
-        ? "<p>7.3 KM • 10 RACERS • PAR 2:15.7</p><p>Arizona to South Dakota in six compressed legs. Watch for dust, snow and wildlife. Each gate adds 22 seconds.</p><p>"
-        : "<p><strong>12 KM &nbsp; • &nbsp; 10 RACERS &nbsp; • &nbsp; PAR 3:32</strong></p><p>Downtown LA → Hollywood Split → Valley Line → Conejo Descent → Ventura River → Rincon Point → Gaviota Pass</p><p>Beat the clock to win. Drift and pass close to charge boost. Hit the bridge jump at 90 mph or more.</p><p>") +
+      (R.vegasTrack
+        ? "<p>6.95 KM • PAR 2:15.7</p><p>State Street → Cajon Pass → Baker → Primm → The Strip → Downtown. Watch for the storm front. Each gate adds 22 seconds.</p><p>"
+        : R !== Rush
+          ? "<p>7.3 KM • 10 RACERS • PAR 2:15.7</p><p>Arizona to South Dakota in six compressed legs. Watch for dust, snow and wildlife. Each gate adds 22 seconds.</p><p>"
+          : "<p><strong>12 KM &nbsp; • &nbsp; 10 RACERS &nbsp; • &nbsp; PAR 3:32</strong></p><p>Downtown LA → Hollywood Split → Valley Line → Conejo Descent → Ventura River → Rincon Point → Gaviota Pass</p><p>Beat the clock to win. Drift and pass close to charge boost. Hit the bridge jump at 90 mph or more.</p><p>") +
       help +
       "</p><p>Touch the speed to change camera. Tap ♫ for radio.</p>" +
-      (day
-        ? "<p>Today’s challenge • " +
-          (R === Rush ? "Heavy traffic" : R.challenges[day % 5]) +
-          "</p>"
-        : ""),
+      (day ? "<p>Today’s challenge • " + challenge(R) + "</p>" : ""),
   );
   radio(0);
   $("#race").onclick = () => tracks(daily);
@@ -357,7 +427,7 @@ function screenOrientation() {
 }
 function category(day, track = R) {
   return (
-    (track === Rush ? "" : "canyon.") +
+    (track === Rush ? "" : track.id + ".") +
     (day || "all") +
     "-" +
     (opts.easy || opts.assist === "strong" || opts.brake
@@ -391,7 +461,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush30")).render;
+  render = (await import("./lite.js?v=rush32")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -399,6 +469,26 @@ async function start(isDemo = false) {
   } catch (err) {
     loadingError(err);
   }
+}
+async function vegasSeed(day, demo) {
+  if (day) return { seed: day };
+  if (
+    !demo &&
+    navigator.onLine !== false &&
+    !location.hostname.endsWith("github.io")
+  ) {
+    try {
+      const r = await fetch("./api/vegas-start", {
+        method: "POST",
+        signal: AbortSignal.timeout(2000),
+      });
+      if (r.ok) {
+        const ticket = await r.json();
+        if (Number.isInteger(ticket.seed) && ticket.signature) return ticket;
+      }
+    } catch {}
+  }
+  return { seed: crypto.getRandomValues(new Uint32Array(1))[0], local: true };
 }
 async function loadRace(isDemo) {
   demo = isDemo;
@@ -413,17 +503,20 @@ async function loadRace(isDemo) {
     if (lite) await useLite();
     else
       try {
-        render = (await import("./view.js?v=rush30")).render;
+        render = (await import("./view.js?v=rush32")).render;
       } catch (err) {
         console.warn("Switching to Canvas graphics", err);
         await useLite();
       }
   }
+  const seedData = R.vegasTrack ? await vegasSeed(day, isDemo) : {};
   if (mode !== "loading") return;
   g = R.create({
     ...opts,
     version: R.version,
-    track: R === Rush ? "coast" : "canyon",
+    track: R.id,
+    car: choice,
+    ...seedData,
     daily: day,
   });
   runGroup = category(day);
@@ -495,11 +588,11 @@ addEventListener("online", checkConnection);
 addEventListener("offline", () => {
   online = false;
 });
-async function board(group = category(0)) {
+async function board(group = category(0), localOnly = false) {
   let rows = read("board" + group, []),
     shared = false;
   screen("scores", "HOT TIMES", "<p>Loading…</p>");
-  if (online)
+  if (online && !localOnly)
     try {
       const r = await fetch("./api/scores?group=" + group);
       if (r.ok) {
@@ -514,7 +607,10 @@ async function board(group = category(0)) {
     "<p>" +
       (shared ? "Shared • Railway" : "This device") +
       " &nbsp; / &nbsp; " +
-      group.replace("canyon.", "").replace("-", " • ").toUpperCase() +
+      group
+        .replace(/^(vegas|canyon)\./, "")
+        .replace("-", " • ")
+        .toUpperCase() +
       "</p>" +
       btn("Title", "back") +
       btn("All-time", "all", true) +
@@ -539,9 +635,11 @@ async function board(group = category(0)) {
   );
   $("#back").onclick = home;
   $("#switchTrack").onclick = () => {
-    R = R === Rush ? Rush.canyon : Rush;
-    write("lastTrack", R === Rush ? "coast" : "canyon");
-    board(R === Rush ? group.replace("canyon.", "") : "canyon." + group);
+    R = tracksById[(tracksById.indexOf(R) + 1) % tracksById.length];
+    write("lastTrack", R.id);
+    board(
+      (R === Rush ? "" : R.id + ".") + group.replace(/^(vegas|canyon)\./, ""),
+    );
   };
   $("#all").onclick = () => board(category(0));
   $("#day").onclick = () => board(category(dayId()));
@@ -580,7 +678,9 @@ function result() {
     win
       ? R === Rush
         ? "Welcome to Gaviota!"
-        : "Welcome to Mount Rushmore!"
+        : R.vegasTrack
+          ? "Jackpot! Las Vegas!"
+          : "Welcome to Mount Rushmore!"
       : "Time up",
   );
   screen(
@@ -612,7 +712,7 @@ function result() {
       " m drift • " +
       g.air.toFixed(1) +
       " s airborne" +
-      (R !== Rush ? " • " + g.clean + " clean crossings" : "") +
+      (R.canyonTrack ? " • " + g.clean + " clean crossings" : "") +
       "</p>" +
       g.splits
         .map(
@@ -643,6 +743,17 @@ function result() {
       "/10 " +
       location.href.split("#")[0];
     try {
+      if (R.vegasTrack && navigator.canShare && navigator.share) {
+        const image = new File(
+          [await (await fetch("./vegas.webp")).blob()],
+          "Vegas-Run.webp",
+          { type: "image/webp" },
+        );
+        if (navigator.canShare({ files: [image] })) {
+          await navigator.share({ text: msg, files: [image] });
+          return;
+        }
+      }
       await navigator.clipboard.writeText(msg);
       $("#status").textContent = "Result copied";
     } catch {
@@ -655,13 +766,17 @@ function result() {
       $("#status").textContent = "Choose three other letters.";
       return;
     }
-    const row = { name, t: g.t },
+    const row = {
+        name,
+        t: g.t,
+        ...(R.vegasTrack ? { seed: g.opts.seed, version: R.version } : {}),
+      },
       key = "board" + runGroup;
     write(key, [...read(key, []), row].sort((a, b) => a.t - b.t).slice(0, 10));
     $("#save").disabled = true;
     $("#again").disabled = true;
     $("#back").disabled = true;
-    if (online)
+    if (online && !g.opts.local)
       try {
         const r = await fetch("./api/scores", {
           signal: AbortSignal.timeout(5000),
@@ -673,7 +788,7 @@ function result() {
       } catch {
         online = false;
       }
-    board(runGroup);
+    board(runGroup, g.opts.local);
   };
   $("#initials").onkeydown = (e) => {
     if (e.key === "Enter") $("#save").click();
@@ -701,7 +816,7 @@ function action(code) {
 }
 onkeydown = (e) => {
   if ($("#appHelp").open) return;
-  if (mode === "tracks" && e.code.startsWith("Arrow")) {
+  if (["garage", "tracks"].includes(mode) && e.code.startsWith("Arrow")) {
     e.preventDefault();
     navigate(["ArrowLeft", "ArrowUp"].includes(e.code) ? -1 : 1);
     return;
@@ -805,8 +920,9 @@ function input() {
       home();
       return;
     }
-    if (["title", "tracks"].includes(mode) && i >= 12 && i <= 15)
+    if (["title", "tracks", "garage"].includes(mode) && i >= 12 && i <= 15)
       navigate(i === 12 || i === 14 ? -1 : 1);
+    else if (mode === "garage" && i === 1) $("#back").click();
     else if (mode === "title")
       (menu.contains(document.activeElement)
         ? document.activeElement
@@ -863,7 +979,12 @@ function step(bits) {
     return;
   }
   for (const [msg, param] of g.events) {
-    if (msg === "Wildlife!") {
+    if (
+      msg === "Wildlife!" ||
+      msg === "Dust storm ahead!" ||
+      msg === "Storm rolling in!" ||
+      msg === "Welcome to Nevada"
+    ) {
       speak(msg);
       announce(msg, 95);
       cue(830, 0.21, 490);
@@ -899,7 +1020,9 @@ function step(bits) {
     cue(520, 0.68, 1040);
     $("#route").textContent = "6/6 • FINISH";
     $("#clock").textContent = fmt(g.t);
-    announce("FINISH  •  MOUNT RUSHMORE");
+    announce(
+      R.vegasTrack ? "JACKPOT  •  LAS VEGAS" : "FINISH  •  MOUNT RUSHMORE",
+    );
     setTimeout(() => {
       if (mode === "finish") result();
     }, 1900);
@@ -943,7 +1066,15 @@ function draw() {
     " <small>" +
     (opts.metric ? "KM/H" : "MPH") +
     "</small>";
+  const climate = R.vegasTrack ? R.weather(g) : null;
   $("#route").innerHTML =
+    (climate?.warning
+      ? "⚠ STORM • "
+      : climate?.rain
+        ? "RAIN • "
+        : climate?.dust
+          ? "DUST • "
+          : "") +
     "LEG " +
     (g.gate + 1) +
     "/6 • " +
@@ -955,9 +1086,10 @@ function draw() {
     '"></meter>' +
     (opts.preview &&
     R !== Rush &&
-    ((g.s > 6540 && g.s < 6940) ||
+    ((R.canyonTrack && g.s > 6540 && g.s < 6940) ||
       Math.abs(R.yaw(g.s + 85) - R.yaw(g.s)) > 0.21)
-      ? (g.s > 6540 && g.s < 6940) || R.yaw(g.s + 85) > R.yaw(g.s)
+      ? (R.canyonTrack && g.s > 6540 && g.s < 6940) ||
+        R.yaw(g.s + 85) > R.yaw(g.s)
         ? "RIGHT ›› "
         : "‹‹ LEFT "
       : "") +

@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=rush30";
+import * as T from "./engine.js?v=rush32";
 const { sin, cos, PI, abs, pow } = Math;
 const paint = -1,
   glass = -2,
@@ -137,11 +137,12 @@ const models = new Map();
 function build(type, variant, low) {
   const hero = type === "hero",
     racer = type === "rival",
-    truck = type === "truck",
+    truck = type === "truck" || type === "bus",
     van = type === "van",
     cargo = truck || van;
-  const coupe = racer && variant === 1,
-    wagon = (type === "road" && variant === 1) || (racer && variant === 2);
+  const coupe = (hero || racer) && variant === 1,
+    wagon =
+      (type === "road" && variant === 1) || ((hero || racer) && variant === 2);
   const positions = [],
     normals = [],
     indices = [],
@@ -271,7 +272,17 @@ function build(type, variant, low) {
     block(glass, 0, 1.47, 2.436, 1.42, 0.53, 0.073);
     block(trim, 0, 1.26, 2.48, 0.035, 1.31, 0.042);
   }
-  if (truck) {
+  if (type === "taxi") {
+    block(black, 0, 1.486, -0.12, 0.53, 0.08, 0.3);
+    block(head, 0, 1.587, -0.12, 0.44, 0.144, 0.24);
+  }
+  if (type === "bus") {
+    block(paint, 0, 1.65, 0.26, 2.12, 2.48, 5.36);
+    block(glass, 0, 2.18, 0.26, 2.14, 1.04, 5.39);
+    block(head, 0, 2.55, 2.97, 0.95, 0.12, 0.055);
+    block(chrome, 0, 1.33, 2.97, 2.06, 0.065, 0.05);
+    for (let f of [-1, 1]) block(led, f * 0.92, 1.2, 2.98, 0.078, 0.8, 0.04);
+  } else if (truck) {
     loft(0xe6e0db, [
       [0.67, 0.98, -0.01, 2.92, 0.22],
       [0.76, 1.08, -0.01, 2.96, 0.22],
@@ -295,12 +306,27 @@ function build(type, variant, low) {
       [1.024, 0.01, 2.14, 2.15],
     ]);
   }
-  if (racer) {
+  if (hero && wagon) {
+    for (const f of [-1, 1])
+      block(trim, f * 0.57, roof + 0.028, 0.54, 0.065, 0.067, 2.16);
+    block(trim, 0, roof, 2.04, 1.64, 0.066, 0.32);
+  }
+  if (racer || (hero && coupe)) {
     block(trim, 0, 1.212, 2.06, 1.97, 0.058, 0.235);
     for (let f of [-1, 1])
       block(trim, f * 0.55, 1.105, 2.03, 0.042, 0.22, 0.11);
-    for (let f of [-1, 1])
-      block(0xffcb35, f * 0.085, roof + 0.44, 0, 0.241, 0.065, 0.08, 0.51 * f);
+    if (racer)
+      for (let f of [-1, 1])
+        block(
+          0xffcb35,
+          f * 0.085,
+          roof + 0.44,
+          0,
+          0.241,
+          0.065,
+          0.08,
+          0.51 * f,
+        );
   }
   if (type === "patrol") {
     block(trim, 0, 1.53, 0, 1.2, 0.09, 0.35);

@@ -1,6 +1,6 @@
 # Pacific Rush
 
-Choose **Play Game** to open track selection. Both routes are unlocked. Choose a card to start immediately, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
+Choose **Play Game** to open track selection. All three routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
 ## Install and play offline
 
@@ -18,7 +18,7 @@ Settings → 3D graphics provides Auto, Cinematic and Performance. Auto scales d
 
 ## Highway 101
 
-Race a red sports sedan against nine rivals and the clock on an original, compressed 12 km route. Start at the Four Level Interchange in Los Angeles and reach Gaviota Pass after dark. Finish within the time limit to win. Place first in under 3:40 for gold. The route has five extensions, 65 seconds to start and 255 seconds total. The daily variant increases traffic and changes the lane seed at midnight UTC.
+Race your chosen car against nine rivals and the clock on an original, compressed 12 km route. Start at the Four Level Interchange in Los Angeles and reach Gaviota Pass after dark. Finish within the time limit to win. Place first in under 3:40 for gold. The route has five extensions, 65 seconds to start and 255 seconds total. The daily variant increases traffic and changes the lane seed at midnight UTC.
 
 ## Grand Canyon Run
 
@@ -26,9 +26,15 @@ This compressed 7.3 km race starts on the Arizona rim at sunrise. Drive through 
 
 Finish before time expires for bronze. Silver requires a top-five finish under 2:15, gold a top-three finish under 2:10, and author first place under 2:05. Watch for drifting dust, rolling rocks and wildlife. Take the last right-hand spiral slowly or drift. The five daily variations change weather, crossings or wind. Reduce weather, raise night brightness, enable early warnings or replace wildlife with cones under Settings.
 
+## Vegas Run
+
+Race 6.95 km from tree-lined State Street in Redlands through Cajon Pass, Barstow, Baker and Primm. Follow the Strip to the downtown LED canopy. The clock starts at 30 seconds with five 22-second extensions. Par is 2:15.7. Watch for shortcut openings, summit jumps and roadwork on the approach to the Strip.
+
+Each standard run gets a seeded dust storm or downpour between Redlands and the Strip. Daily runs share the same conditions for the UTC date, including a clear-sky variant. The Node server signs regular seeds for score verification. Offline and static-host runs use local seeds. Keep the generated .vegas-key with scores.json on your Railway volume so in-progress races remain valid across restarts.
+
 ## Run
 
-Use Node 18 or newer. Run `npm start` and open http://localhost:3000 in a WebGL 2 browser. Run `npm test` for collision, timing and deterministic replay checks on both tracks. No runtime packages or build step are required.
+Use Node 18 or newer. Run `npm start` and open http://localhost:3000 in a WebGL 2 browser. Run `npm test` for collision, timing and deterministic replay checks on all tracks. No runtime packages or build step are required.
 
 ## Controls
 

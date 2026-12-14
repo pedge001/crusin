@@ -20,6 +20,22 @@ const dir =
 fs.mkdirSync(dir, { recursive: true });
 const file = path.join(dir, "scores.json");
 const db = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+// Sign the random start so a posted replay cannot substitute another storm.
+const keyPath = path.join(dir, ".vegas-key");
+let seedKey;
+try {
+  seedKey = fs.readFileSync(keyPath);
+} catch (err) {
+  if (err.code !== "ENOENT") throw err;
+  seedKey = crypto.randomBytes(32);
+  fs.writeFileSync(keyPath, seedKey, { flag: "wx", mode: 0o600 });
+}
+function signature(seed) {
+  return crypto
+    .createHmac("sha256", seedKey)
+    .update("vegas:" + seed)
+    .digest("hex");
+}
 let limit = 0;
 setInterval(() => (limit = 0), 60000).unref();
 function verify({ name, log, opts }) {
@@ -40,12 +56,37 @@ function verify({ name, log, opts }) {
     throw Error();
   const now = Number(new Date().toISOString().slice(0, 10).replaceAll("-", ""));
   if (opts.daily !== 0 && opts.daily !== now) throw Error();
-  if (opts.track !== undefined && !["coast", "canyon"].includes(opts.track))
+  if (
+    opts.track !== undefined &&
+    !["coast", "canyon", "vegas"].includes(opts.track)
+  )
     throw Error();
-  const R = opts.track === "canyon" ? Rush.canyon : Rush;
+  const R =
+    opts.track === "vegas"
+      ? Rush.vegas
+      : opts.track === "canyon"
+        ? Rush.canyon
+        : Rush;
   if ((opts.version !== undefined || R !== Rush) && opts.version !== R.version)
     throw Error();
+  if (R.vegasTrack) {
+    if (!Number.isInteger(opts.seed) || opts.seed >>> 0 !== opts.seed)
+      throw Error();
+    if (
+      opts.daily
+        ? opts.seed !== opts.daily
+        : opts.signature !== signature(opts.seed)
+    )
+      throw Error();
+  }
+  if (
+    opts.car !== undefined &&
+    (!Number.isInteger(opts.car) || !R.garage[opts.car])
+  )
+    throw Error();
   const g = R.create({
+    car: opts.car,
+    seed: opts.seed,
     early: !!opts.early,
     daily: opts.daily,
     assist: opts.assist,
@@ -65,7 +106,7 @@ function verify({ name, log, opts }) {
   }
   if (g.done !== "finish") throw Error();
   const group =
-    (R === Rush ? "" : "canyon.") +
+    (R === Rush ? "" : R.id + ".") +
     (opts.daily || "all") +
     "-" +
     (opts.easy || opts.brake || opts.assist === "strong"
@@ -73,9 +114,26 @@ function verify({ name, log, opts }) {
       : "standard");
   const hash = crypto
     .createHash("sha256")
-    .update(JSON.stringify(log))
+    .update(
+      JSON.stringify(
+        g.car
+          ? [g.car, R.vegasTrack ? opts.seed : null, log]
+          : R.vegasTrack
+            ? [opts.seed, log]
+            : log,
+      ),
+    )
     .digest("hex");
-  return { group, row: { name, t: g.t, hash } };
+  return {
+    group,
+    row: {
+      name,
+      t: g.t,
+      car: g.car,
+      hash,
+      ...(R.vegasTrack ? { seed: opts.seed, version: R.version } : {}),
+    },
+  };
 }
 http
   .createServer(async (req, res) => {
@@ -87,10 +145,14 @@ http
       });
       res.end(JSON.stringify(data));
     };
+    if (url.pathname === "/api/vegas-start" && req.method === "POST") {
+      const seed = crypto.randomBytes(4).readUInt32BE();
+      return send(200, { seed, signature: signature(seed) });
+    }
     if (url.pathname === "/api/scores") {
       if (req.method === "GET") {
         const key = url.searchParams.get("group");
-        if (!/^(canyon\.)?(all|\d{8})-(assist|standard)$/.test(key))
+        if (!/^(?:(?:vegas|canyon)\.)?(all|\d{8})-(assist|standard)$/.test(key))
           return send(400, []);
         return send(
           200,

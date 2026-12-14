@@ -53,7 +53,7 @@ small {
   gap: 14px;
   color: #ffdb62;
 }
-i {
+.tag i {
   width: 45px;
   height: 13px;
   background: linear-gradient(
@@ -80,7 +80,7 @@ h2 {
     0 0.15em #160d31;
   -webkit-text-stroke: 0.015em #1c1036;
 }
-span {
+h1 span {
   font-size: 1.27em;
   color: #ffcc38;
   text-shadow:
@@ -109,7 +109,7 @@ button:hover {
   display: block;
   width: 10em;
 }
-b {
+#start b {
   margin-left: 0.65em;
   font-size: 0.74em;
   letter-spacing: -4px;
@@ -628,7 +628,7 @@ meter {
   background:
     linear-gradient(0deg, #050913db, transparent 24%),
     linear-gradient(90deg, #060811a6, transparent 68%),
-    url(hero.webp?v=rush30) center/cover;
+    url(hero.webp?v=rush31) center/cover;
 }
 .tag,
 .enter,
@@ -877,5 +877,233 @@ section {
   }
   main {
     top: 39%;
+  }
+}
+#vegas {
+  --photo: url(vegas.webp);
+}
+.courses {
+  gap: 1.5vw;
+}
+section .course {
+  font-size: clamp(20px, 2.45vw, 42px);
+  letter-spacing: -0.02em;
+}
+.course small {
+  font-size: clamp(12px, 1.1vw, 18px);
+  letter-spacing: 0.06em;
+}
+.course em {
+  letter-spacing: 0.015em;
+}
+@media (max-aspect-ratio: 1/1) {
+  .courses {
+    margin: 3vh auto 1vh;
+    gap: 11px;
+  }
+  section .course {
+    height: 19vh;
+    min-height: 118px;
+    padding: 12px;
+    font-size: clamp(22px, 5vw, 36px);
+  }
+  .courses + p {
+    font-size: 17px;
+    margin: 8px 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  section .course {
+    padding: 9px;
+    font-size: clamp(15px, 2.5vw, 23px);
+  }
+  .course small,
+  .course em {
+    font-size: clamp(10px, 1.7vw, 15px);
+  }
+}
+section:has(.lineup) {
+  background: radial-gradient(ellipse at 50% 38%, #243351f7, #070b15fc 84%);
+  padding-inline: 4vw;
+}
+section:has(.lineup) h2 {
+  font-size: min(8vw, 8vh);
+  margin: 0.16em auto 0.45em;
+}
+.lineup {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5vw;
+  max-width: 1230px;
+  margin: auto;
+}
+section .ride {
+  margin: 0;
+  display: grid;
+  align-content: space-between;
+  transform: none;
+  color: white;
+  letter-spacing: 0;
+  font: clamp(15px, 1.35vw, 21px) Bar;
+  text-align: left;
+  padding: 0;
+  background: #0e1729;
+  border: 1px solid #ffffff40;
+}
+.ride:is(:focus, :hover) {
+  outline: 3px solid #ffdb49;
+  outline-offset: 3px;
+}
+.model {
+  display: grid;
+  padding: 1em 1em 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 95%, #45516a, #192539 72%);
+}
+.model:before {
+  content: "";
+  position: absolute;
+  inset: 28% -10% 26%;
+  transform: skewY(-9deg);
+  background: linear-gradient(90deg, transparent, var(--paint));
+  opacity: 0.48;
+  z-index: -1;
+}
+.model small {
+  font: 0.8em Bar;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #e1e7f3;
+}
+.model > span {
+  font: italic 2em Race;
+  text-transform: uppercase;
+}
+.model img {
+  width: 110%;
+  margin: 0 -5%;
+  filter: drop-shadow(0 9px 5px #030511ba);
+  height: min(24vh, 15vw);
+  object-fit: contain;
+}
+.specs {
+  display: grid;
+  gap: 0.63em;
+  padding: 1em;
+}
+.stat {
+  display: grid;
+  grid-template-columns: 5em 1fr 3.4em;
+  align-items: center;
+  gap: 0.45em;
+}
+.stat i {
+  display: block;
+  background: #354057;
+  height: 0.53em;
+  transform: skew(-13deg);
+}
+.stat i i {
+  background: var(--paint);
+  transform: none;
+}
+.stat b {
+  text-align: right;
+  font-weight: normal;
+  white-space: nowrap;
+}
+.drive {
+  padding: 0.55em 0.9em;
+  text-transform: uppercase;
+  font: italic 1.1em Race;
+  color: #ffdb49;
+  background: #19263d;
+  text-align: center;
+}
+.ride:is(:focus, :hover) .drive {
+  background: #ffdb49;
+  color: #101425;
+}
+.lineup + p {
+  font-size: 16px;
+  margin: 0.85em auto 0.4em;
+  color: #c6d1e4;
+}
+@media (max-width: 810px) and (orientation: portrait) {
+  .lineup {
+    grid-template-columns: 1fr;
+    gap: 1.8vh;
+  }
+  section .ride {
+    grid-template-columns: 41% 59%;
+    align-content: stretch;
+    font-size: clamp(12px, 3.6vw, 18px);
+  }
+  .model {
+    padding: 0.75em 0.5em 0;
+  }
+  .model > span {
+    font-size: 1.38em;
+  }
+  .model small {
+    letter-spacing: 0.06em;
+  }
+  .model img {
+    width: 118%;
+    margin: 0 -9%;
+    height: min(11vh, 21vw);
+  }
+  .specs {
+    padding: 0.7em 0.6em;
+    gap: 0.4em;
+  }
+  .stat {
+    grid-template-columns: 4.5em 1fr 3.1em;
+    gap: 0.3em;
+  }
+  .drive {
+    grid-column: 1/-1;
+    font-size: 1em;
+    padding: 0.3em;
+  }
+  .lineup + p {
+    font-size: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  section:has(.lineup) {
+    padding-block: 2vh;
+  }
+  section:has(.lineup) h2 {
+    margin: 0.05em auto 0.25em;
+  }
+  section .ride {
+    font-size: clamp(11px, 3.5vh, 16px);
+  }
+  .model,
+  .specs {
+    padding: 0.45em 0.6em;
+  }
+  .model > span {
+    font-size: 1.32em;
+  }
+  .model img {
+    height: 19vh;
+  }
+  .specs {
+    gap: 0.25em;
+  }
+  .drive {
+    padding: 0.3em;
+  }
+  .lineup + p {
+    font-size: 12px;
+    margin: 0.5em auto 0;
+  }
+  section:has(.lineup) .minor {
+    font-size: 15px;
+    margin: 3px;
   }
 }

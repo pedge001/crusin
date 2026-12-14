@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=rush30";
+import * as T from "./engine.js?v=rush32";
 
 // Light-space depth from cars, scenery and alpha-tested tree silhouettes.
 // The road is on its own layer and only receives the projected shadow.
@@ -41,6 +41,8 @@ const uniforms = {
   bloom: { value: vertical.texture },
   stepUV: { value: new T.Vector2() },
   amount: { value: 0 },
+  heat: { value: 0 },
+  travel: { value: 0 },
   glare: { value: 0 },
   sun: { value: new T.Vector2() },
   flare: { value: 0 },
@@ -68,14 +70,14 @@ void main(){
 }`);
 const grade = shader(`
 uniform sampler2D bloom;
-uniform float amount,glare,flare,aspect;
+uniform float amount,glare,flare,aspect,heat,travel;
 uniform vec2 sun;
 void main(){
  vec2 offset=v-vec2(.5,.56);
  vec2 trail=offset*amount*smoothstep(.21,.68,length(offset));
- vec3 c=texture2D(image,v).rgb;
+ vec2 warp=vec2(sin(v.y*248.+travel)*.0018,cos(v.x*67.+v.y*148.+travel)*.002)*heat*exp(-90.*offset.y*offset.y);vec3 c=texture2D(image,v+warp).rgb;
  if(amount>.0){
-  for(int i=1;i<=4;i++)c+=texture2D(image,v-trail*float(i)).rgb;
+  for(int i=1;i<=4;i++)c+=texture2D(image,v+warp-trail*float(i)).rgb;
   c*=.2;
  }
  vec3 glow=texture2D(bloom,v).rgb;
@@ -119,14 +121,33 @@ export function present(gl, scene, cam, g, scale) {
   gl.render(screen, camera);
   quad.material = grade;
   uniforms.image.value = frame.texture;
-  uniforms.glare.value = g.opts.flash ? 0.1 : 0.33;
+  const vegas = g.track === "vegas";
+  uniforms.heat.value =
+    vegas &&
+    g.s > 2210 &&
+    g.s < 4400 &&
+    !g.opts.motion &&
+    !g.opts.reducedWeather
+      ? 1 - Rush.vegas.weather(g).intensity
+      : 0;
+  uniforms.travel.value = g.t / 14;
+  uniforms.glare.value =
+    g.opts.flash || (vegas && g.opts.softNeon)
+      ? 0.1
+      : vegas && g.s > 5500
+        ? 0.59
+        : 0.33;
   uniforms.amount.value = g.opts.motion
     ? 0
     : Math.max(0, g.v - 29) * 0.00015 + (g.nitro ? 0.004 : 0);
   uniforms.aspect.value = cam.aspect;
   sun.set(-0.74, 0.146, -1).add(cam.position).project(cam);
   uniforms.sun.value.set(0.5 + sun.x * 0.5, 0.5 + sun.y * 0.5);
-  const visible = g.track === "canyon" ? g.s < 760 : g.s > 7900 && g.s < 9900;
+  const visible = vegas
+    ? g.s > 4030 && g.s < 4480
+    : g.track === "canyon"
+      ? g.s < 760
+      : g.s > 7900 && g.s < 9900;
   uniforms.flare.value =
     visible && !g.opts.flash && sun.z < 1 && g.modifier !== 1 ? 0.24 : 0;
   gl.setRenderTarget(null);
@@ -220,7 +241,9 @@ export function trails(scene, R, g, player) {
     }
   if (g.opts.motion || !elapsed || !player.visible || g.h > 0.2) return;
   const wet =
-    !R.canyonTrack && g.s < 1900 && g.v > 11 && !g.opts.reducedWeather;
+    (R.vegasTrack ? R.weather(g).rain : !R.canyonTrack && g.s < 1900) &&
+    g.v > 11 &&
+    !g.opts.reducedWeather;
   const idle = g.v < 6 && g.t % 4 === 0;
   if (!slide && !wet && !idle && !g.nitro) return;
   for (const f of [-1, 1]) {

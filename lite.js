@@ -44,10 +44,15 @@ const paints = [
 function vehicle(a, g, look) {
   const player = a === g,
     big = a.truck || a.van;
-  const paint = player ? "#f31930" : a.fixed ? ink : paints[a.i % 9];
+  const paint = player
+    ? Rush.garage[g.car].color
+    : a.fixed
+      ? ink
+      : paints[a.i % 9];
   oval("#1b112a9c", 0, 0, 1.13, 0.24);
   if (player) {
     c.translate(0, -g.h);
+    c.scale(1, [1, 0.915, 1.1][g.car]);
     if (!g.opts.motion)
       c.rotate((g.effect === "flip" ? g.spin * 4.19 : 0) - g.turn * 0.047);
   }
@@ -82,6 +87,7 @@ function vehicle(a, g, look) {
     0.73,
     -0.97,
   );
+  if (player && g.car === 1) rect(ink, -1, -1.15, 2, 0.09);
   rect(ink, -0.81, -0.9, 1.62, 0.052);
   rect(ink, -0.82, -0.32, 1.64, 0.18);
   rect("#ffdca3", -0.2, -0.59, 0.4, 0.124);
@@ -123,10 +129,11 @@ function vehicle(a, g, look) {
   }
 }
 export function render(g, view, look, intro, ghost) {
-  const canyon = g.track === "canyon",
-    R = canyon ? Rush.canyon : Rush;
+  const vegas = g.track === "vegas",
+    canyon = g.track === "canyon",
+    R = vegas ? Rush.vegas : canyon ? Rush.canyon : Rush;
   const { x, y, yaw, width, lanes, segment, gates, obstacles, cuts } = R;
-  const climate = canyon ? R.weather(g) : {};
+  const climate = vegas || canyon ? R.weather(g) : {};
   if (!c) {
     // WebGL and 2D cannot share a canvas after context creation.
     const canvas = document.createElement("canvas");
@@ -186,14 +193,20 @@ export function render(g, view, look, intro, ghost) {
     W,
     720,
   );
-  const photo = canyon
-    ? s > 7030
-      ? photos.finish
-      : s > 6380
-        ? photos.memorial
-        : photos.canyon
-    : photos.coast;
-  if (photo.naturalWidth && (!tunnel || (canyon && s > 7150))) {
+  const photo = vegas
+    ? photos.canyon
+    : canyon
+      ? s > 7030
+        ? photos.finish
+        : s > 6380
+          ? photos.memorial
+          : photos.canyon
+      : photos.coast;
+  if (
+    !(vegas && climate.night) &&
+    photo.naturalWidth &&
+    (!tunnel || (canyon && s > 7150))
+  ) {
     const L = max(W, 1350);
     c.drawImage(
       photo,
@@ -272,6 +285,58 @@ export function render(g, view, look, intro, ghost) {
             const px = X + f * k * (w + 5);
             if (tunnel) {
               rect("#ffbf68", X + f * w * k, Y - 5 * k, k, k * 0.3);
+            } else if (vegas) {
+              if (u < 370 || u > 5550 || (u >= 4560 && u < 4830)) {
+                const city = u > 370,
+                  h = city ? 34 + 15 * sin(u) : 10;
+                const neon = ["#fc3198", "#40ebff", "#ffbd42", "#b660ff"][
+                  (u / 18 + (f > 0 ? 2 : 1)) % 4
+                ];
+                const edge = px + (f < 0 ? -13 * k : 0);
+                rect(
+                  city ? "#201535" : "#8c4633",
+                  edge,
+                  Y - h * k,
+                  13 * k,
+                  h * k,
+                );
+                for (let row = 4; row < h; row += 3)
+                  rect(
+                    city ? (row % 2 ? neon : "#ffc982") : "#243248",
+                    edge,
+                    Y - row * k,
+                    13 * k,
+                    k * 0.76,
+                  );
+                if (!city) {
+                  rect("#4b3120", px, Y - 7 * k, k * 0.36, 7 * k);
+                  oval("#416335", px, Y - 8 * k, 3 * k, 3 * k);
+                }
+                if (u > 6560 && f > 0) {
+                  const time = g.opts.flash || g.opts.motion ? 0 : g.t / 90;
+                  for (let n = -6; n <= 6; n++) {
+                    const a = n * 0.19;
+                    rect(
+                      g.opts.softNeon
+                        ? "#92558b"
+                        : sin(time + n + u * 0.06) > 0
+                          ? neon
+                          : "#734dd5",
+                      X + (11 * sin(a) - 1.2) * k,
+                      Y - (5 + 11 * Math.cos(a)) * k,
+                      2.6 * k,
+                      1.98 * k,
+                    );
+                  }
+                }
+              } else {
+                if (u % 54 === 0) {
+                  rect("#58482a", px, Y - 4 * k, 0.39 * k, 4 * k);
+                  oval("#727240", px, Y - 4 * k, 1.35 * k, k);
+                }
+                if (u === 3276 && f > 0)
+                  rect("#ff401c", px, Y - 34 * k, 2 * k, 34 * k);
+              }
             } else if (canyon) {
               const h = (0.74 + sin(u) * 0.27) * k;
               if (j < 2 && (j || f > 0))
@@ -349,7 +414,7 @@ export function render(g, view, look, intro, ghost) {
       },
     ]);
   }
-  for (const a of [...g.rivals, ...g.traffic, R.patrol])
+  for (const a of [...g.rivals, ...g.traffic, ...R.parking, R.patrol])
     add(a.s, a.d, () => vehicle(a, g, look));
   for (const a of g.debris)
     add(a.s, a.d, () =>
@@ -390,7 +455,7 @@ export function render(g, view, look, intro, ghost) {
       c.fillText(
         i === 5
           ? "FINISH"
-          : canyon
+          : canyon || vegas
             ? "CP " + (i + 1) + "  +22 SEC"
             : "CHECKPOINT",
         0,

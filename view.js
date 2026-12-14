@@ -1,12 +1,13 @@
-import { trails } from "./effects.js";
-import { cockpit } from "./cockpit.js";
-import { plants, foliage } from "./foliage.js";
+import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush32";
+import { trails } from "./effects.js?v=rush32";
+import { cockpit } from "./cockpit.js?v=rush32";
+import { plants, foliage } from "./foliage.js?v=rush32";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush30";
-import * as T from "./engine.js?v=rush30";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush32";
+import * as T from "./engine.js?v=rush32";
 import {
   sky,
   lighting,
@@ -14,8 +15,10 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush30";
-let R = Rush,
+} from "./world.js?v=rush32";
+let vegas = false,
+  quiet = false,
+  R = Rush,
   canyon = false;
 let { x, y, width, yaw, lanes, segment, gates, posts, clamp } = Rush;
 const { sin, cos, atan, PI, abs, floor } = Math;
@@ -121,7 +124,8 @@ function group(build) {
   for (const { geo, glow, items } of Object.values(batches)) {
     const mesh = new T.InstancedMesh(
       geo,
-      plants.get(geo) ??
+      vegasMaterials.get(geo) ??
+        plants.get(geo) ??
         (geo === tower
           ? facade
           : geo === mesa || geo === stone || geo === rock
@@ -146,7 +150,8 @@ function light(X, Y, Z, w, h, l, c) {
   part(cube, c, X, Y, Z, w, h, l, 0, 0, 0, true);
 }
 const ink = 0x19182b;
-const player = vehicle(0xf41e2d, "hero");
+const players = Rush.garage.map((spec, i) => vehicle(spec.color, "hero", i));
+let player = players[0];
 scene.add(player);
 const palette = [
   0x27bcca, 0xffaf24, 0x9255d9, 0x37ae76, 0xf9568f, 0xe4e6f0, 0x47599e,
@@ -157,7 +162,7 @@ const drivers = palette.map((c, i) => vehicle(c, "rival", i % 3)),
 drivers.forEach((o) => scene.add(o));
 const signs = new Map();
 function sign(s, d, h, w, H, msg, bg = "#09655c", fg = "#fff8d9", angle = 0) {
-  const key = msg + bg;
+  const key = msg + bg + fg;
   if (!signs.has(key)) {
     const el = document.createElement("canvas");
     el.width = 768;
@@ -172,6 +177,18 @@ function sign(s, d, h, w, H, msg, bg = "#09655c", fg = "#fff8d9", angle = 0) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = "bold " + Math.min(115, el.height * 0.67) + "px sans-serif";
+    if (bg === "#16082a" || bg === "#231138" || bg === "#271032") {
+      ctx.shadowColor = fg;
+      ctx.shadowBlur = 19;
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(14, 14, 740, el.height - 28);
+      ctx.font =
+        "bold " + Math.min(134, el.height * 0.73) + "px Bar,sans-serif";
+      ctx.fillText(msg, 384, el.height * 0.52, 696);
+      ctx.fillStyle = "#fff3ef";
+      ctx.shadowBlur = 8;
+    }
     ctx.fillText(msg, 384, el.height * 0.52, 703);
     const t = new T.CanvasTexture(el);
     t.colorSpace = T.SRGBColorSpace;
@@ -217,7 +234,7 @@ function chunk(start) {
         items[items.length - 1][0].elements[8] = Math.tan(ang) * l;
       };
       const bridge = canyon && s >= R.bridgeStart && s < R.bridgeEnd;
-      const gap = !canyon && s >= 7260 && s < 7295,
+      const gap = !vegas && !canyon && s >= 7260 && s < 7295,
         tunnel = R.tunnelAt(m);
       if (!gap) {
         for (let f of [-1, 1]) {
@@ -228,7 +245,10 @@ function chunk(start) {
             0.25,
             canyon ? (j === 4 ? 0xbfc8d1 : 0x826553) : 0x565058,
           );
-          if (!R.cuts.some(([a, b, k]) => s >= a && s < b && k === f)) {
+          if (
+            !(vegas && (s < 380 || s > 5550)) &&
+            !R.cuts.some(([a, b, k]) => s >= a && s < b && k === f)
+          ) {
             slab(f * (w + 2.65), 0.63, 0.11, 0.32, 0x85838a);
             slab(f * (w + 2.65), 0.81, 0.14, 0.05, 0xb0a696);
             box(0x514d50, X + f * (w + 2.7), Y + 0.36, Z, 0.12, 0.78, 0.14);
@@ -270,15 +290,43 @@ function chunk(start) {
                 canyon && j === 5 ? -23 : -0.71,
                 147,
                 canyon && j === 5 ? 45 : 0.88,
-                canyon
-                  ? [
-                      0xac6237, 0x9a5836, 0x495034, 0xab843f, 0xb6c3d6,
-                      0x293c35,
-                    ][j]
-                  : 0x554942,
+                vegas
+                  ? s < 380 || s > 5550
+                    ? 0x372538
+                    : 0xb68a5a
+                  : canyon
+                    ? [
+                        0xac6237, 0x9a5836, 0x495034, 0xab843f, 0xb6c3d6,
+                        0x293c35,
+                      ][j]
+                    : 0x554942,
               );
           } else slab(-133, -2.8, 245, 0.3, 0x397794);
         }
+      }
+      if (vegas) {
+        vegasBlock({
+          quiet,
+          mobile: matchMedia("(pointer: coarse)").matches,
+          s,
+          X,
+          Y,
+          Z,
+          w,
+          part,
+          box,
+          light,
+          sign,
+          plant,
+          palm,
+          brush,
+          stone,
+          rock,
+          tower,
+          pole,
+          slab,
+        });
+        continue;
       }
       if (bridge) {
         if (s % 20 === 0) {
@@ -643,20 +691,22 @@ let details = [];
 function buildDetails() {
   current = [];
   const detail = group(() => {
-    for (const [s, msg] of canyon
-      ? [
-          [220, "GRAND CANYON"],
-          [960, "MONUMENT VALLEY"],
-          [1610, "SHIPROCK"],
-          [2590, "COLORADO"],
-          [3275, "SUMMIT"],
-          [4050, "HIGH PLAINS"],
-          [4970, "DEVILS TOWER"],
-          [5380, "BIGHORN RANGE"],
-          [6300, "BLACK HILLS"],
-          [6540, "CRAZY HORSE MEMORIAL"],
-        ]
-      : landmarks) {
+    for (const [s, msg] of vegas
+      ? []
+      : canyon
+        ? [
+            [220, "GRAND CANYON"],
+            [960, "MONUMENT VALLEY"],
+            [1610, "SHIPROCK"],
+            [2590, "COLORADO"],
+            [3275, "SUMMIT"],
+            [4050, "HIGH PLAINS"],
+            [4970, "DEVILS TOWER"],
+            [5380, "BIGHORN RANGE"],
+            [6300, "BLACK HILLS"],
+            [6540, "CRAZY HORSE MEMORIAL"],
+          ]
+        : landmarks) {
       const d = width(s) + 10;
       box(ink, x(s) + d, y(s) + 4, -s, 0.6, 8, 0.6);
       sign(
@@ -682,9 +732,11 @@ function buildDetails() {
         d * 2 + 1,
         2.45,
         i === 5
-          ? canyon
-            ? "FINISH • BLACK HILLS"
-            : "FINISH • GAVIOTA"
+          ? vegas
+            ? "FINISH • LAS VEGAS"
+            : canyon
+              ? "FINISH • BLACK HILLS"
+              : "FINISH • GAVIOTA"
           : "CP " + (i + 1) + "   +" + R.bonus[i] + " SEC",
         "#271634",
         "#ffdd44",
@@ -724,7 +776,7 @@ function buildDetails() {
           4,
         );
     }
-    if (canyon) return;
+    if (canyon || vegas) return;
     for (let j = 0; j < 6; j++)
       part(
         rock,
@@ -803,12 +855,18 @@ export function render(g, view, look, intro, ghost) {
     pendingResize = false;
   }
 
-  if (!details.length || canyon !== (g.track === "canyon")) {
+  if (
+    !details.length ||
+    R.id !== g.track ||
+    (vegas && quiet !== !!g.opts.quietStreets)
+  ) {
     for (const arr of chunks.values()) dispose(arr);
     chunks.clear();
     dispose(details);
     canyon = g.track === "canyon";
-    R = canyon ? Rush.canyon : Rush;
+    vegas = g.track === "vegas";
+    quiet = !!g.opts.quietStreets;
+    R = vegas ? Rush.vegas : canyon ? Rush.canyon : Rush;
     ({ x, y, width, yaw, lanes, segment, gates, posts, clamp } = R);
     buildDetails();
     parked = R.patrol;
@@ -833,12 +891,16 @@ export function render(g, view, look, intro, ghost) {
     Y = y(s),
     a = yaw(s),
     o = g.opts;
-  const climate = canyon ? R.weather(g) : {};
-  const phase = canyon
-    ? g.modifier === 1
+  const climate = vegas || canyon ? R.weather(g) : {};
+  const phase = vegas
+    ? climate.night
       ? 1
-      : clamp((s - 3900) / 1400, 0, 1)
-    : clamp((s - 1800) / 9800, 0, 0.6);
+      : clamp((s - 3920) / 1660, 0, 1)
+    : canyon
+      ? g.modifier === 1
+        ? 1
+        : clamp((s - 3900) / 1400, 0, 1)
+      : clamp((s - 1800) / 9800, 0, 0.6);
   const tunnel = R.tunnelAt(s),
     fog = s > 9140 && s < 9380;
   scene.fog.color.set(
@@ -860,6 +922,16 @@ export function render(g, view, look, intro, ghost) {
       : climate.dust && !o.reducedWeather
         ? 250
         : 410;
+  if (vegas) {
+    const storm = climate.intensity * (o.reducedWeather ? 0.42 : 1);
+    scene.fog.near = 100 - storm * 60;
+    scene.fog.far = 452 - storm * 241;
+    scene.fog.color
+      .set(0xffc285)
+      .lerp(color.set(0x301657), phase)
+      .lerp(color.set(climate.rain ? 0x61718d : 0xc78951), storm);
+    vegasLights(g, phase);
+  }
   sun.intensity = tunnel ? 0.35 : 2.25 - phase * 1.97;
   fill.intensity = tunnel ? 0.88 : 1.39 - phase * (o.bright ? 0.29 : 0.95);
   const dark = phase * (o.bright ? 0.66 : 1);
@@ -867,8 +939,16 @@ export function render(g, view, look, intro, ghost) {
     dark,
     tunnel,
     scene.fog,
-    canyon ? (climate.night ? photos.finish : photos.canyon) : photos.hero,
-    !canyon && s < 2980 ? 1 : 0,
+    vegas
+      ? climate.night
+        ? photos.vegas
+        : photos.canyon
+      : canyon
+        ? climate.night
+          ? photos.finish
+          : photos.canyon
+        : photos.hero,
+    vegas ? (s > 5510 ? 1 : 0) : !canyon && s < 2980 ? 1 : 0,
   );
   lighting(R, g, climate, dark, tunnel, scene.fog);
   debris(g);
@@ -882,11 +962,11 @@ export function render(g, view, look, intro, ghost) {
       dispose(arr);
       chunks.delete(k);
     }
-  heli.visible = !canyon && s < 2950;
+  heli.visible = !vegas && !canyon && s < 2950;
   heli.position.set(x(s + 49) + 10 * sin(s / 120), Y + 16, -s - 49);
   rotor.rotation.y = g.t * 0.63;
   const used = {};
-  for (const car of [...g.rivals, ...g.traffic]) {
+  for (const car of [...g.rivals, ...g.traffic, ...R.parking]) {
     const z = car.s;
     if (abs(s - z) > 400) {
       if (car.ai) drivers[car.i].visible = false;
@@ -895,14 +975,30 @@ export function render(g, view, look, intro, ghost) {
     let obj;
     if (car.ai) obj = drivers[car.i];
     else {
-      const type = car.truck ? "truck" : car.van ? "van" : "road";
+      const type = car.bus
+        ? "bus"
+        : car.limo
+          ? "limo"
+          : car.taxi
+            ? "taxi"
+            : car.truck
+              ? "truck"
+              : car.van
+                ? "van"
+                : "road";
       const key = type + (car.i % 4);
       const list = (pool[key] ??= []);
       const idx = used[key] ?? 0;
       used[key] = idx + 1;
       if (!list[idx]) {
         list[idx] = vehicle(
-          [0x95d2e4, 0xd1b8a7, 0x727896, 0xfce5c1][car.i % 4],
+          car.taxi
+            ? 0xffac09
+            : car.limo
+              ? 0x202236
+              : car.bus
+                ? 0xb31868
+                : [0x95d2e4, 0xd1b8a7, 0x727896, 0xfce5c1][car.i % 4],
           type,
           car.i % 2,
         );
@@ -920,10 +1016,11 @@ export function render(g, view, look, intro, ghost) {
       behind < (view === 1 ? 15 : 10.5) &&
       abs((x(z) + car.d - X) * cos(a) + behind * sin(a)) < 1.7;
     obj.visible = !obstructs;
+    obj.scale.z = car.limo ? 1.24 : 1;
     obj.position.set(x(z) + car.d, y(z), -z);
     obj.rotation.set(
       atan((y(z + 4) - y(z)) / 4),
-      -yaw(z) + (car.v < 0 ? PI : 0),
+      -yaw(z) + (car.fixed ? car.parkAngle : car.v < 0 ? PI : 0),
       0,
       "YXZ",
     );
@@ -938,6 +1035,11 @@ export function render(g, view, look, intro, ghost) {
     for (let i = used[key] || 0; i < pool[key].length; i++)
       pool[key][i].visible = false;
   const spin = o.motion ? 0 : g.spin;
+  if (player !== players[g.car]) {
+    scene.remove(player);
+    player = players[g.car];
+    scene.add(player);
+  }
   player.visible = view !== 2 && !look;
   player.position.set(
     X,

@@ -4,11 +4,13 @@ canvas.className = "weather";
 document.querySelector("#menu").before(canvas);
 const ctx = canvas.getContext("2d");
 export function weatherFX(g, R) {
-  const climate = R.canyonTrack ? R.weather(g) : {};
+  const climate = R.vegasTrack || R.canyonTrack ? R.weather(g) : {};
   const flakes = climate.snow && !R.tunnelAt(g.s);
   const dust = climate.dust || climate.wind;
   const speed = g.nitro && !g.opts.motion;
-  const rain = !R.canyonTrack && g.s < 1400 && !g.opts.reducedWeather;
+  const rain =
+    (R.vegasTrack ? climate.rain : !R.canyonTrack && g.s < 1400) &&
+    !g.opts.reducedWeather;
   canvas.hidden = !(dust || flakes || speed || rain);
   if (canvas.hidden) return;
   const h = 600,
@@ -24,7 +26,8 @@ export function weatherFX(g, R) {
     gradient.addColorStop(0, "#ffba6500");
     gradient.addColorStop(0.48, climate.dust ? "#e9a96a80" : "#ffc58226");
     gradient.addColorStop(1, "#ffc06400");
-    ctx.globalAlpha = g.opts.reducedWeather ? 0.32 : 0.72;
+    ctx.globalAlpha =
+      (g.opts.reducedWeather ? 0.32 : 0.72) * (climate.intensity ?? 1);
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, w, h);
   }
@@ -37,7 +40,8 @@ export function weatherFX(g, R) {
     const x = w / 2 + (u - 0.5) * w * z * 1.65,
       y = 260 + (v - 0.43) * h * z * 1.65;
     ctx.beginPath();
-    ctx.globalAlpha = z * (g.opts.reducedWeather ? 0.28 : 1);
+    ctx.globalAlpha =
+      (climate.intensity || 1) * z * (g.opts.reducedWeather ? 0.28 : 1);
     ctx.strokeStyle = flakes
       ? "#e4f3ffc9"
       : dust

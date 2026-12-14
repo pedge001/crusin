@@ -4,7 +4,11 @@ export const stations = [
   "Lowrider • Funk",
   "Radio off",
 ];
-let echo,
+let vegasRadio = false,
+  ambience,
+  filter,
+  lastChime = -1,
+  echo,
   ac,
   music,
   fx,
@@ -39,6 +43,19 @@ export function startAudio(o) {
     motor.type = "triangle";
     motor.connect(engine);
     motor.start();
+    // Filter a looping noise bed for the storm and distant crowd.
+    const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    const source = ac.createBufferSource();
+    source.buffer = noise;
+    source.loop = true;
+    filter = ac.createBiquadFilter();
+    filter.type = "bandpass";
+    ambience = ac.createGain();
+    ambience.gain.value = 0;
+    source.connect(filter).connect(ambience).connect(fx);
+    source.start();
     setInterval(sequence, 40);
   }
   ac.resume();
@@ -77,11 +94,17 @@ function sequence() {
   while (next < ac.currentTime + 0.12) {
     let i = beat % 16,
       bar = Math.floor(beat / 16);
-    let chord = [
-      [0, 5, 0, 7, 5, 0, 7, 5],
-      [0, 3, -2, 5, 0, 7, 3, -2],
-      [0, 0, 5, 3],
-    ][station];
+    let chord = vegasRadio
+      ? [
+          [0, 7, 9, 5, 0, 5, 7, 7],
+          [0, -5, 3, 7, 0, 3, 10, 7],
+          [0, 3, 7, 5],
+        ][station]
+      : [
+          [0, 5, 0, 7, 5, 0, 7, 5],
+          [0, 3, -2, 5, 0, 7, 3, -2],
+          [0, 0, 5, 3],
+        ][station];
     let base = [82, 65, 55][station] * 2 ** (chord[bar % chord.length] / 12);
     if (i % 4 === 0) tone(145, 0.18, "sine", 0.32, next, music, 38);
     if (i % 8 === 4) tone(235, 0.105, "triangle", 0.15, next, music, 93);
@@ -106,7 +129,7 @@ function sequence() {
       );
     }
     beat++;
-    next += 15 / [148, 114, 99][station];
+    next += 15 / (vegasRadio ? [156, 124, 106] : [148, 114, 99])[station];
   }
 }
 export function cue(hz = 640, d = 0.32, end = hz) {
@@ -122,7 +145,32 @@ export function speak(text) {
 }
 export function rev(g) {
   if (!ac) return;
-  const tunnel = g && (g.track === "canyon" ? Rush.canyon : Rush).tunnelAt(g.s);
+  vegasRadio = g?.track === "vegas";
+  let level = 0;
+  if (vegasRadio) {
+    const weather = Rush.vegas.weather(g);
+    const city = g.s > 5550;
+    filter.frequency.setTargetAtTime(
+      weather.rain ? 3200 : city ? 630 : 290,
+      ac.currentTime,
+      0.15,
+    );
+    level =
+      weather.intensity * (weather.rain ? 0.15 : 0.46) + (city ? 0.048 : 0);
+    const block = Math.floor(g.s / 145);
+    if (city && block !== lastChime) {
+      lastChime = block;
+      const notes = g.s > 6540 ? [659, 830, 988, 1318] : [988, 1318];
+      notes.forEach((note, i) =>
+        tone(note, 0.38, "sine", 0.087, ac.currentTime + i * 0.085, fx),
+      );
+    }
+  } else lastChime = -1;
+  ambience.gain.setTargetAtTime(level, ac.currentTime, 0.12);
+  const tunnel =
+    g &&
+    g.track !== "vegas" &&
+    (g.track === "canyon" ? Rush.canyon : Rush).tunnelAt(g.s);
   echo.gain.setTargetAtTime(tunnel && !muted ? 0.4 : 0, ac.currentTime, 0.06);
   motor.frequency.value = g ? 43 + (g.v % 16) * 4 + g.v * 0.75 : 40;
   engine.gain.setTargetAtTime(
