@@ -1,13 +1,13 @@
-import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush42";
-import { trails, roadside } from "./effects.js?v=rush42";
-import { cockpit } from "./cockpit.js?v=rush42";
-import { plants, foliage } from "./foliage.js?v=rush42";
+import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush43";
+import { trails, roadside } from "./effects.js?v=rush43";
+import { cockpit } from "./cockpit.js?v=rush43";
+import { plants, foliage } from "./foliage.js?v=rush43";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush42";
-import * as T from "./engine.js?v=rush42";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush43";
+import * as T from "./engine.js?v=rush43";
 import {
   sky,
   lighting,
@@ -15,7 +15,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush42";
+} from "./world.js?v=rush43";
 let vegas = false,
   quiet = false,
   R = Rush,

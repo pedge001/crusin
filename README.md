@@ -12,6 +12,14 @@ Use HTTPS on Railway or GitHub Pages, or localhost for development. The title sc
 
 Deploy the entire root together. When publishing changes to cached assets, bump the release identifier in `sw.js` and update its file list for new assets. Close all game tabs and relaunch to activate a waiting release. The worker never intercepts leaderboard requests.
 
+## Handling and rivals • 4.3
+
+Steering builds and releases a little more gradually. Tap to adjust your line, then unwind the wheel as you exit a corner. Holding a sharp turn at speed scrubs off momentum, especially on slippery pavement. Listen for tire noise and watch for skid marks. Short taps and steering below half lock have no extra speed penalty.
+
+Rivals look ahead through bends and set up for passes earlier around buses and trucks. Drivers can use a short burst when racing side by side, followed by a cooldown. The starting grid, speed limits, checkpoint times and medals are unchanged.
+
+The new physics change input replays. Older personal ghosts stay in storage and no longer load. Existing leaderboard times remain. Deploy the client and server together.
+
 ## Rainforest Run • 4.2
 
 Choose **Rainforest Run** in Track Select for a 6.95 km trip from Cannon Beach to Seattle. The clock starts at 30 seconds. Five checkpoints add 22 seconds each. Par is 2:15.8. Finish for bronze, place in the top five under 2:15 for silver, top three under 2:10 for gold, or first under 2:05 for author.

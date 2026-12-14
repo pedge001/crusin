@@ -738,7 +738,16 @@ function makeTrack(id) {
       const room = lead.s - a.s - (lead.truck ? 10 : 7) - 3 * (1 - attack);
       a.limit = max(0, lead.v + room * 1.25);
     }
-    if (g.t < a.hold || abs(a.line - a.d) > 0.35) return;
+    // Abandon an optional cornering line if traffic slows in front.
+    const urgent =
+      a.move === "apex" &&
+      lead &&
+      lead.s - a.s < 12 + max(0, a.v - lead.v) * 1.55;
+    if (!urgent && (g.t < a.hold || abs(a.line - a.d) > 0.35)) return;
+    if (urgent) {
+      a.line = a.d;
+      a.hold = 0;
+    }
     a.move = "race";
     a.vsPlayer = false;
     const bend = yaw(a.s + 55) - yaw(a.s + 10);
@@ -751,20 +760,43 @@ function makeTrack(id) {
     const passing =
       lead &&
       closing > 0.4 &&
-      lead.s - a.s < 12 + 15 * attack + closing * (1.05 + 0.5 * attack);
+      lead.s - a.s <
+        12 +
+          15 * attack +
+          closing * (1.05 + 0.5 * attack) +
+          (lead.truck || lead.bus ? 10 : 0);
     const defend =
       !passing &&
       chase &&
       g.t >= a.defendAfter &&
       chase.s > a.s - 10 - p.defense * 22 &&
       (a.s - chase.s) / (chase.v - a.v) > 1.25;
-    if (!passing && !defend) return;
+    // With room to maneuver, set up for a bend. Let traffic and passes
+    // interrupt this line, and never sweep across an occupied lane.
+    const apex = !passing && !defend;
+    let aim;
+    if (apex) {
+      if (abs(bend) < 0.055 || a.v < 25 || (lead && lead.s - a.s < 34)) return;
+      const outside = a.i === 4;
+      aim =
+        (outside ? -inside : inside) *
+        edge *
+        min(0.68, abs(bend) * 3) *
+        (0.54 + p.attack * 0.46);
+      if (abs(aim - a.d) < 1) return;
+    }
 
     let best,
       score = -Infinity;
-    for (const side of [preferred, -preferred]) {
+    for (const side of apex
+      ? [Math.sign(aim - a.d)]
+      : [preferred, -preferred]) {
       const line = clamp(
-        passing ? lead.d + side * (lead.truck ? 3.8 : 3.3) : a.d + side * 1.1,
+        apex
+          ? a.d + clamp(aim - a.d, -2.3, 2.3)
+          : passing
+            ? lead.d + side * (lead.truck ? 3.8 : 3.3)
+            : a.d + side * 1.1,
         -edge,
         edge,
       );
@@ -774,7 +806,7 @@ function makeTrack(id) {
         (abs(line - chase.d) >= abs(a.d - chase.d) || abs(line - a.d) < 0.45)
       )
         continue;
-      const duration = abs(line - a.d) / (3.6 + attack * 2);
+      const duration = abs(line - a.d) / (apex ? 2.7 : 3.6 + p.attack * 2);
       let value = (side === preferred ? 2 : 0) - duration;
       for (const b of field) {
         if (b === a || (passing && b === lead)) continue;
@@ -801,6 +833,11 @@ function makeTrack(id) {
     }
     if (best === undefined) return;
     a.line = best;
+    if (apex) {
+      a.move = "apex";
+      a.hold = g.t + 36;
+      return;
+    }
     a.move = defend ? "defend" : g.t < a.counter ? "counter" : "pass";
     a.vsPlayer = (defend ? chase : lead) === g;
     a.hold = g.t + (defend ? 65 : 95);
@@ -1032,6 +1069,7 @@ function makeTrack(id) {
       boost: 45,
       lock: 0,
       turn: 0,
+      scrub: 0,
       slip: 0,
       spin: 0,
       immune: 0,
@@ -1066,6 +1104,8 @@ function makeTrack(id) {
         hold: 0,
         defendAfter: 0,
         counter: 0,
+        ready: 0,
+        burst: 0,
         limit: Infinity,
         name,
         i,
@@ -1422,7 +1462,20 @@ function makeTrack(id) {
     const curve = (yaw(g.s + 12) - yaw(g.s)) / 12 + (spiral ? 0.011 : 0);
     const assist =
       opts.assist === "strong" ? 0.4 : opts.assist === "off" ? 1 : 0.77;
-    g.turn += (steer - g.turn) * (g.slip ? 0.045 : 0.21) * grip;
+    // Ease into steering and let it unwind a little longer on release.
+    const response = g.slip ? 0.045 : steer ? 0.18 : 0.16;
+    g.turn += (steer - g.turn) * response * grip;
+    // Tire scrub grows with sustained steering angle and speed. Use the
+    // filtered wheel angle so taps and ordinary corrections stay free.
+    const lock = hill(abs(g.turn), 0.53, 1);
+    g.scrub =
+      g.flight || g.spin
+        ? 0
+        : (lock ** 1.5 *
+            hill(g.v, 18, 52) *
+            (g.v / 60) ** 2 *
+            (g.slide ? 8 : 13)) /
+          grip;
     if (g.flight) {
       g.airDrift = clamp(g.airDrift + steer * dt * 2.8, -5, 5);
       g.d += g.airDrift * dt;
@@ -1451,6 +1504,7 @@ function makeTrack(id) {
       if (acc > 0) acc *= spec.accel;
       if (g.nitro || g.mini) acc += 16;
       if (g.slide) acc -= 3;
+      acc -= g.scrub;
       if (pnw && cut && edge > 4.1) acc -= 18;
       if (g.off) acc -= g.v * 0.16 + 1;
       if (opts.brake && g.s > 11285 && g.s < 11480 && g.v > 42) acc = -20;
@@ -1818,7 +1872,7 @@ function makeTrack(id) {
           ? 1
           : 1 + clamp(gap / 150, -1, 1) * (hard ? 0.03 : 0.06);
       const top =
-        (58.4 - a.i * 0.58 + 2 * sin(a.s / 160 + a.i)) *
+        (59.35 - a.i * 0.54 + 2 * sin(a.s / 160 + a.i)) *
         factor *
         (hard ? 1.03 * (0.78 + 0.22 * grip) : 1);
 
@@ -1835,6 +1889,29 @@ function makeTrack(id) {
         abs(g.d - a.d) < 5.4 &&
         abs(g.d - a.d) > 2.3 &&
         !g.spin;
+      // Spend a short burst to win a contested opening. Cooldown runs on
+      // simulation ticks, independent of frame rate or the player's rank.
+      if (
+        blend === 1 &&
+        g.t >= a.ready &&
+        a.v > 35 &&
+        !a.wait &&
+        (a.move === "pass" || alongside) &&
+        field.some(
+          (b) =>
+            (b === g || b.ai) &&
+            b !== a &&
+            b.s - a.s > -3 &&
+            b.s - a.s < 19 &&
+            abs(b.d - a.d) > 2.4 &&
+            abs(b.d - a.d) < 5.8 &&
+            abs(b.v - a.v) < 6,
+        )
+      ) {
+        a.burst = g.t + Math.round(70 + 50 * p.attack);
+        a.ready = g.t + Math.round(580 - 130 * p.attack);
+      }
+      const surge = g.t < a.burst ? 3.2 : 0;
       const urge =
         g.t < a.counter
           ? p.response * 4
@@ -1859,7 +1936,7 @@ function makeTrack(id) {
         vegas && a.s < 370
           ? min(41 + a.i * 0.27, top)
           : top + (launchTop - top) * (1 - blend);
-      desired = min(a.limit, desired + blend * (sprint + urge));
+      desired = min(a.limit, desired + blend * (sprint + urge + surge));
       const launchAccel = (10.8 + (hard ? 7.8 : 0) - a.v * 0.119) * throttle;
       const accel = launchAccel * (1 - blend) + (8 + a.i * 0.25) * blend;
       a.v = clamp(
@@ -1872,9 +1949,13 @@ function makeTrack(id) {
         pnw &&
         cuts.find(([l, r], i) => g.nw.split[i] === a.i && a.s > l && a.s < r);
       const target = branch ? branch[2] * (width(a.s) + 2.3) : a.line;
-      const step = (2.7 + (0.9 + 2 * p.attack) * blend) * dt * min(1, a.v / 12);
+      const step =
+        (2.7 +
+          (a.move === "apex" && !branch ? 0 : (0.9 + 2 * p.attack) * blend)) *
+        dt *
+        min(1, a.v / 12);
       a.d += clamp(
-        branch ? target : clamp(target, 1 - width(a.s), width(a.s) - 1) - a.d,
+        (branch ? target : clamp(target, 1 - width(a.s), width(a.s) - 1)) - a.d,
         -step,
         step,
       );
@@ -1941,7 +2022,7 @@ function makeTrack(id) {
     rockOffset,
     mountain,
     props,
-    version: pnw ? 1 : hard ? 4 : 6,
+    version: pnw ? 2 : hard ? 5 : 7,
     create,
     total,
     canyonTrack: canyon,

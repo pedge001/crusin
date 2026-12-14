@@ -1,4 +1,4 @@
-import { weatherFX } from "./weather.js?v=rush42";
+import { weatherFX } from "./weather.js?v=rush43";
 import {
   impactSound,
   startAudio,
@@ -7,7 +7,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush42";
+} from "./audio.js?v=rush43";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -481,7 +481,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush42")).render;
+  render = (await import("./lite.js?v=rush43")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -526,7 +526,7 @@ async function loadRace(isDemo) {
         let timer;
         try {
           const module = await Promise.race([
-            import("./view.js?v=rush42"),
+            import("./view.js?v=rush43"),
             new Promise((_, reject) => {
               timer = setTimeout(
                 () => reject(Error("3D loading timed out")),

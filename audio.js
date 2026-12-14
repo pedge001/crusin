@@ -7,6 +7,7 @@ export const stations = [
 let vista = false,
   pnwRadio = false,
   vegasRadio = false,
+  tireNoise,
   ambience,
   filter,
   lastChime = -1,
@@ -74,6 +75,15 @@ function initAudio() {
     source.connect(filter);
     filter.connect(ambience);
     ambience.connect(fx);
+    const rubber = ac.createBiquadFilter();
+    rubber.type = "bandpass";
+    rubber.frequency.value = 1120;
+    rubber.Q.value = 5;
+    tireNoise = ac.createGain();
+    tireNoise.gain.value = 0;
+    source.connect(rubber);
+    rubber.connect(tireNoise);
+    tireNoise.connect(fx);
     source.start();
     setInterval(sequence, 40);
   }
@@ -182,6 +192,12 @@ export function speak(text) {
 }
 export function rev(g) {
   if (!ac) return;
+  const scrub = g && !g.slide && !g.spin && !g.flight ? g.scrub || 0 : 0;
+  tireNoise.gain.setTargetAtTime(
+    Math.min(0.22, Math.max(0, scrub - 3) * 0.021),
+    ac.currentTime,
+    0.065,
+  );
   pnwRadio = g?.track === "pnw";
   vista = pnwRadio && g.nw.vista > g.t;
   vegasRadio = g?.track === "vegas";

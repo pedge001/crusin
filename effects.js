@@ -1,5 +1,5 @@
-import { roadsideParts } from "./roadside.js?v=rush42";
-import * as T from "./engine.js?v=rush42";
+import { roadsideParts } from "./roadside.js?v=rush43";
+import * as T from "./engine.js?v=rush43";
 
 // Light-space depth from cars, scenery and alpha-tested tree silhouettes.
 // The road is on its own layer and only receives the projected shadow.
@@ -144,11 +144,14 @@ export function present(gl, scene, cam, g, scale) {
   uniforms.aspect.value = cam.aspect;
   sun.set(-0.74, 0.146, -1).add(cam.position).project(cam);
   uniforms.sun.value.set(0.5 + sun.x * 0.5, 0.5 + sun.y * 0.5);
-  const visible = g.track==="pnw"?g.s>5000&&g.s<5480:vegas
-    ? g.s > 4030 && g.s < 4480
-    : g.track === "canyon"
-      ? g.s < 760
-      : g.s > 7900 && g.s < 9900;
+  const visible =
+    g.track === "pnw"
+      ? g.s > 5000 && g.s < 5480
+      : vegas
+        ? g.s > 4030 && g.s < 4480
+        : g.track === "canyon"
+          ? g.s < 760
+          : g.s > 7900 && g.s < 9900;
   uniforms.flare.value =
     visible && !g.opts.flash && sun.z < 1 && g.modifier !== 1 ? 0.24 : 0;
   gl.setRenderTarget(null);
@@ -202,7 +205,7 @@ export function trails(scene, R, g, player) {
   lastTick = g.t;
   const slide = (g.slide || g.spin || g.prev & 2) && g.v > 7 && g.h < 0.1;
   if (g.s - prevS > 0.38) {
-    if (slide && g.s - prevS < 8) {
+    if ((slide || (g.scrub > 9 && !g.flight)) && g.s - prevS < 8) {
       for (const f of [-0.79, 0.79]) {
         const a = prevS - 1.46,
           b = g.s - 1.46;

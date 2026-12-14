@@ -1,5 +1,5 @@
-import { shadows, shadowPass, present } from "./effects.js?v=rush42";
-import * as T from "./engine.js?v=rush42";
+import { shadows, shadowPass, present } from "./effects.js?v=rush43";
+import * as T from "./engine.js?v=rush43";
 const load = new T.TextureLoader();
 export const photos = Object.fromEntries(
   [
@@ -12,7 +12,7 @@ export const photos = Object.fromEntries(
     "finish",
     "memorial",
     "hero",
-  ].map((id) => [id, load.load(id + ".webp?v=rush42")]),
+  ].map((id) => [id, load.load(id + ".webp?v=rush43")]),
 );
 // Independent channels for aggregate, ripples and surface roughness.
 const tile = document.createElement("canvas");
