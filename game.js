@@ -1,4 +1,4 @@
-import { weatherFX } from "./weather.js?v=rush32";
+import { weatherFX } from "./weather.js?v=rush33";
 import {
   startAudio,
   mix,
@@ -6,7 +6,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush32";
+} from "./audio.js?v=rush33";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -461,7 +461,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush32")).render;
+  render = (await import("./lite.js?v=rush33")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -503,7 +503,21 @@ async function loadRace(isDemo) {
     if (lite) await useLite();
     else
       try {
-        render = (await import("./view.js?v=rush32")).render;
+        let timer;
+        try {
+          const module = await Promise.race([
+            import("./view.js?v=rush33"),
+            new Promise((_, reject) => {
+              timer = setTimeout(
+                () => reject(Error("3D loading timed out")),
+                15000,
+              );
+            }),
+          ]);
+          render = module.render;
+        } finally {
+          clearTimeout(timer);
+        }
       } catch (err) {
         console.warn("Switching to Canvas graphics", err);
         await useLite();

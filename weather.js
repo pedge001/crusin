@@ -4,6 +4,7 @@ canvas.className = "weather";
 document.querySelector("#menu").before(canvas);
 const ctx = canvas.getContext("2d");
 export function weatherFX(g, R) {
+  if (!ctx) return;
   const climate = R.vegasTrack || R.canyonTrack ? R.weather(g) : {};
   const flakes = climate.snow && !R.tunnelAt(g.s);
   const dust = climate.dust || climate.wind;

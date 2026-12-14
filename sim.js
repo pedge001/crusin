@@ -602,6 +602,31 @@ function makeTrack(id) {
     if (side <= 0 || end <= 0) return;
     return { side, end, across, along };
   }
+  // Rock cuts are continuous along the pass, with breaks for shortcut entrances.
+  function rockFace(s, side) {
+    if (!vegas || !((s >= 925 && s < 1775) || (s >= 3540 && s < 4400)))
+      return false;
+    return !cuts.some(([a, b, f]) => side === f && s >= a - 10 && s < b + 10);
+  }
+  const rockOffset = 3.35;
+  function mountain(s, side) {
+    const center = s + 2.5,
+      hills = s < 1810 || (s >= 3500 && s < 4410);
+    const angle = abs(sin(s * 7.134)),
+      radius = hills ? 26 : 58,
+      depth = 42;
+    // The deformed unit stone expands by at most .133 radially. Bound the
+    // rotated ellipse along BOTH axes, then clear the entire swept road.
+    const reach = (a, b) => 1.134 * Math.hypot(a * cos(angle), b * sin(angle));
+    const across = reach(radius, depth),
+      along = Math.ceil(reach(depth, radius));
+    let outside = side * x(center) + (hills ? 47 : 116);
+    for (let d = -along; d <= along; d += 2) {
+      const z = center + d;
+      outside = max(outside, side * x(z) + width(z) + 6 + across);
+    }
+    return { cx: side * outside, radius, depth, angle, hills };
+  }
   function separate(g, crash) {
     const cars = [g, ...g.traffic, ...g.rivals];
     for (const a of cars) {
@@ -866,7 +891,19 @@ function makeTrack(id) {
       emit("Crash", type);
     }
     if (g.spin && g.spin <= dt && g.effect === "flip") g.d = 0;
-    if (abs(g.d) - w > 2.2 && !cut) {
+    const side = Math.sign(g.d);
+    if (rockFace(g.s, side) && abs(g.d) > width(g.s) + rockOffset - 1.15) {
+      // Keep the rock solid even during damage immunity and summit jumps.
+      g.d = side * (width(g.s) + rockOffset - 1.15);
+      const speed = g.v;
+      if (!g.immune && g.h <= 1) {
+        crash("scrape", -side);
+        g.v = speed * (abs(g.turn) > 0.45 ? 0.65 : 0.82);
+        g.push = -side * min(11, speed * 0.21);
+        g.turn = -side * 0.42;
+        emit("Rock face!");
+      }
+    } else if (abs(g.d) - w > 2.2 && !cut) {
       crash(g.v > 45 && abs(g.turn) > 0.6 ? "flip" : "scrape", -Math.sign(g.d));
       g.d = Math.sign(g.d) * (w + 0.55);
     }
@@ -1137,7 +1174,10 @@ function makeTrack(id) {
     id,
     parking,
     vegasTrack: vegas,
-    version: vegas ? 1 : canyon ? 2 : 4,
+    rockFace,
+    rockOffset,
+    mountain,
+    version: vegas ? 2 : canyon ? 2 : 4,
     create,
     total,
     canyonTrack: canyon,

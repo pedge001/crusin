@@ -1,6 +1,6 @@
 // Bake needle clusters and individual fronds once. Crossed cutouts retain a
 // silhouette on bends without thousands of tiny meshes per tree.
-import * as T from "./engine.js?v=rush32";
+import * as T from "./engine.js?v=rush33";
 let seed = 11;
 const rand = () =>
   ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;

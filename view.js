@@ -1,13 +1,13 @@
-import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush32";
-import { trails } from "./effects.js?v=rush32";
-import { cockpit } from "./cockpit.js?v=rush32";
-import { plants, foliage } from "./foliage.js?v=rush32";
+import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush33";
+import { trails } from "./effects.js?v=rush33";
+import { cockpit } from "./cockpit.js?v=rush33";
+import { plants, foliage } from "./foliage.js?v=rush33";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush32";
-import * as T from "./engine.js?v=rush32";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush33";
+import * as T from "./engine.js?v=rush33";
 import {
   sky,
   lighting,
@@ -15,7 +15,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush32";
+} from "./world.js?v=rush33";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -34,10 +34,44 @@ const gl = new T.WebGLRenderer({
 let scale = 1,
   quality,
   pendingResize = false;
+let checkFrame = true,
+  direct = false,
+  lastRace;
+// WebGL may report success while resolving an offscreen framebuffer to black.
+// Check a narrow strip on startup and after buffer changes, before compositing.
+function visibleFrame() {
+  const ctx = gl.getContext(),
+    w = ctx.drawingBufferWidth,
+    h = ctx.drawingBufferHeight;
+  if (ctx.isContextLost()) return false;
+  if (!w || !h || document.hidden) return true;
+  const pixels = new Uint8Array(h * 4);
+  ctx.readPixels(
+    Math.floor(w * 0.5),
+    0,
+    1,
+    h,
+    ctx.RGBA,
+    ctx.UNSIGNED_BYTE,
+    pixels,
+  );
+  let low = 765,
+    high = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const sum = pixels[i] + pixels[i + 1] + pixels[i + 2];
+    low = Math.min(low, sum);
+    high = Math.max(high, sum);
+    if (high - low > 24) return true;
+  }
+  return false;
+}
+
 gl.debug.onShaderError = () => {
   throw Error("Shader compilation failed");
 };
 function resize() {
+  checkFrame = true;
+  if (!innerWidth || !innerHeight) return;
   gl.setPixelRatio(
     Math.min(
       1.5,
@@ -87,6 +121,22 @@ for (const geo of [mesa, stone]) {
   }
   geo.computeVertexNormals();
 }
+// The inside edge at tyre height follows the same boundary as the sim.
+const cliff = new T.BoxGeometry(1, 1, 1, 1, 7, 4);
+const points = cliff.attributes.position;
+for (let i = 0; i < points.count; i++) {
+  const x = points.getX(i),
+    y = points.getY(i),
+    z = points.getZ(i);
+  const slope = Math.max(0, y + 0.24);
+  points.setXYZ(
+    i,
+    x + Math.sign(x) * (-0.52 * slope + 0.09 * slope * sin(y * 34 + z * 5)),
+    y,
+    z,
+  );
+}
+cliff.computeVertexNormals();
 const facade = surface(true),
   terrain = surface(false);
 const matte = new T.MeshLambertMaterial({ flatShading: true }),
@@ -128,7 +178,7 @@ function group(build) {
         plants.get(geo) ??
         (geo === tower
           ? facade
-          : geo === mesa || geo === stone || geo === rock
+          : geo === cliff || geo === mesa || geo === stone || geo === rock
             ? terrain
             : glow
               ? lit
@@ -246,7 +296,7 @@ function chunk(start) {
             canyon ? (j === 4 ? 0xbfc8d1 : 0x826553) : 0x565058,
           );
           if (
-            !(vegas && (s < 380 || s > 5550)) &&
+            !(vegas && (s < 380 || s > 5550 || R.rockFace(m, f))) &&
             !R.cuts.some(([a, b, k]) => s >= a && s < b && k === f)
           ) {
             slab(f * (w + 2.65), 0.63, 0.11, 0.32, 0x85838a);
@@ -305,6 +355,23 @@ function chunk(start) {
         }
       }
       if (vegas) {
+        for (const side of [-1, 1])
+          if (R.rockFace(m, side)) {
+            const edge = (z) => x(z) + side * (width(z) + R.rockOffset);
+            const h = 10 + 2.5 * sin(m * 0.08 + side) + 1.2 * sin(m * 0.43);
+            part(
+              cliff,
+              0x945c3e,
+              (edge(s) + edge(s + 5)) * 0.5 + side * 4,
+              Y + h * 0.5 - 1,
+              Z,
+              8,
+              h,
+              5.1,
+            );
+            batches["M" + cliff.id].items.at(-1)[0].elements[8] =
+              (edge(s) - edge(s + 5)) * 1.02;
+          }
         vegasBlock({
           quiet,
           mobile: matchMedia("(pointer: coarse)").matches,
@@ -838,14 +905,52 @@ const glass = new T.MeshBasicMaterial({
 });
 phantom.children.forEach((m) => (m.material = glass));
 scene.add(phantom);
+// One low-resolution rear view supplies moving scenery to the player's paint.
+// Skip this extra pass when the adaptive renderer is reducing GPU work.
+const probe = new T.PerspectiveCamera(114, 2, 0.25, 510);
+const paintTarget = new T.WebGLRenderTarget(320, 160);
+let reflectedRace,
+  reflectedTick = -1;
+function paintReflections(g) {
+  const u = player.children[0].material.uniforms;
+  u.live.value = 0;
+  if (!player.visible || scale < 0.86 || direct || g.opts.motion) return;
+  if (reflectedRace !== g || g.t - reflectedTick >= 4 || g.t < reflectedTick) {
+    probe.position.copy(player.position);
+    probe.position.y += 1.12;
+    probe.rotation.set(0.08, player.rotation.y + PI, 0, "YXZ");
+    probe.updateMatrixWorld();
+    u.probeView.value.multiplyMatrices(
+      probe.projectionMatrix,
+      probe.matrixWorldInverse,
+    );
+    sky.position.copy(probe.position);
+    player.visible = false;
+    try {
+      gl.setRenderTarget(paintTarget);
+      gl.render(scene, probe);
+    } finally {
+      gl.setRenderTarget(null);
+      player.visible = true;
+    }
+    reflectedRace = g;
+    reflectedTick = g.t;
+  }
+  u.live.value = 1;
+  u.scenery.value = paintTarget.texture;
+}
 let lastFrame = 0,
   frames = 0,
   stamp = performance.now();
 export function render(g, view, look, intro, ghost) {
+  if (lastRace !== g) {
+    lastRace = g;
+    checkFrame = true;
+  }
   const selected = g.opts.quality || "auto";
   if (quality !== selected) {
     quality = selected;
-    scale = quality === "performance" ? 0.69 : 1;
+    scale = direct ? 0.55 : quality === "performance" ? 0.69 : 1;
     frames = 0;
     pendingResize = true;
   }
@@ -1101,7 +1206,23 @@ export function render(g, view, look, intro, ghost) {
     (o.motion ? 0 : Math.min(12, g.v * 0.105 + (g.nitro ? 5 : 0)));
   cam.updateProjectionMatrix();
   trails(scene, R, g, player);
+  paintReflections(g);
   drawWorld(gl, scene, cam, R, g, scale);
+  if (checkFrame && !document.hidden) {
+    let visible = visibleFrame();
+    if (!visible && !direct) {
+      // Retain the 3D cars and scenery, skipping MSAA resolve, reflections and bloom.
+      direct = true;
+      scale = 0.55;
+      resize();
+      gl.setRenderTarget(null);
+      drawWorld(gl, scene, cam, R, g, scale);
+      console.warn("Retrying with direct 3D rendering");
+      visible = visibleFrame();
+    }
+    if (!visible) throw Error("WebGL produced a blank frame");
+    checkFrame = false;
+  }
   if (view === 2 && !look) cockpit(gl, g, tunnel ? 1 : dark);
   const now = performance.now();
   if (now - lastFrame > 1100 || !frames) {
@@ -1272,15 +1393,19 @@ function lamps(g, climate, tunnel) {
         x(z) + car.d + 0.76 * f,
         y(z) + 0.82 + (car.h || 0),
         -z + 0.76 * f * sin(a),
-        oncoming ? 3.6 : car === g ? 1.39 : 1.9,
+        oncoming ? 3.6 : car === g ? 1.02 : 1.9,
         oncoming ? 0xffeacb : 0xff1d08,
         oncoming
           ? 0.92
           : car === g && g.prev & 2
             ? 0.91
-            : climate.night || tunnel
-              ? 0.72
-              : 0.48,
+            : car === g
+              ? climate.night || tunnel
+                ? 0.52
+                : 0.19
+              : climate.night || tunnel
+                ? 0.72
+                : 0.48,
       );
   }
   for (let i = index; i < halos.length; i++) halos[i].visible = false;

@@ -79,3 +79,46 @@ console.log(
   run.t / 60,
   run.time,
 );
+
+// Test every generated ridge at its widest possible horizontal extent.
+for (let s = 385; s < 5550; s += 35) {
+  if (s >= 4560 && s < 4830) continue;
+  for (const side of [-1, 1]) {
+    const { cx, radius, depth, angle } = R.mountain(s, side);
+    const reach =
+      1.133 * Math.hypot(radius * Math.cos(angle), depth * Math.sin(angle));
+    const halfLength =
+      1.133 * Math.hypot(radius * Math.sin(angle), depth * Math.cos(angle));
+    for (let d = -halfLength; d <= halfLength; d += 0.5) {
+      const z = s + 2.5 + d;
+      assert(
+        side * (cx - R.x(z)) - reach >= R.width(z) + 5,
+        "blocked road at " + z,
+      );
+    }
+  }
+}
+for (const s of [1100, 1480, 3750, 4100]) {
+  for (const side of [-1, 1]) {
+    const g = R.create(opts);
+    Object.assign(g, {
+      s,
+      d: side * (R.width(s) + 2.32),
+      v: 53,
+      next: s + 600,
+      rivals: [],
+    });
+    R.tick(g, 257);
+    assert.equal(g.hits, 1);
+    assert(g.v < 45 && side * g.push < 0 && side * g.d < R.width(g.s) + 2);
+    g.d = side * (R.width(g.s) + 2.4);
+    R.tick(g, 257);
+    assert.equal(g.hits, 1);
+    assert(side * g.d <= R.width(g.s) + 2.2 + 1e-6);
+  }
+}
+for (const [a, b, f] of R.cuts)
+  for (let s = a; s < b; s++) assert(!R.rockFace(s, f));
+console.log(
+  "Vegas mountain clearance, rock impacts and shortcut openings passed.",
+);

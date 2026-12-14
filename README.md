@@ -12,7 +12,13 @@ Use HTTPS on Railway or GitHub Pages, or localhost for development. The title sc
 
 Deploy the entire root together. When publishing changes to cached assets, bump the release identifier in `sw.js` and update its file list for new assets. Close all game tabs and relaunch to activate a waiting release. The worker never intercepts leaderboard requests.
 
-## Graphics 3.0
+## Graphics 3.3
+
+All three player cars have new paint, glass, wheel and light details. In Auto and Cinematic, a rear-facing camera captures nearby scenery for reflections on the player car. Performance mode, reduced motion and lower adaptive resolutions use simpler reflections.
+
+Vegas Run keeps mountains clear of the highway. Rock faces along Cajon and Mountain passes slow the car and push it away from the wall. The new collision rules use Vegas replay version 2, so previous Vegas ghosts no longer load. Existing leaderboard times remain.
+
+## Graphics settings
 
 Settings → 3D graphics provides Auto, Cinematic and Performance. Auto scales down resolution and expensive passes when frame rate drops. Cinematic keeps shadows, reflections on wet sections, bloom and speed blur. Performance skips these passes. Reduce motion suppresses speed blur and camera motion. Reduce weather turns down precipitation. Press C or tap the speed to cycle to the dashboard with live instruments. The suspension is visual and leaves the fixed-step vehicle physics unchanged.
 
@@ -63,7 +69,7 @@ https://pedge001.github.io/crusin/
 
 ## Safari and lightweight graphics
 
-No database is needed to race. Open the hosted game in a browser, select Play Game and choose a track. If the 3D view stays blank, choose Race options and Race in lightweight mode on the track selection screen or append `?graphics=lite` to the game URL. This uses Canvas 2D with the same physics, checkpoints, input and scoring. WebGL initialization and context failures switch to this renderer automatically. The server and new client files, including lite.js, belong together in the project root.
+No database is needed to race. Open the hosted game in a browser, select Play Game and choose a track. If the 3D view stays blank, choose Race options and Race in lightweight mode on the track selection screen or append `?graphics=lite` to the game URL. This uses Canvas 2D with the same physics, checkpoints, input and scoring. If a 3D frame comes back blank, the game retries with direct rendering. A second blank frame, context loss or a 3D startup failure switches to Canvas automatically. Blocked audio also allows silent play. For the optional WebKit smoke test, run python test/webkit.py while the server is running with Playwright for Python and its WebKit browser installed. The server and new client files, including lite.js, belong together in the project root.
 
 ## Play online
 

@@ -1,10 +1,10 @@
-import { shadows, shadowPass, present } from "./effects.js?v=rush32";
-import * as T from "./engine.js?v=rush32";
+import { shadows, shadowPass, present } from "./effects.js?v=rush33";
+import * as T from "./engine.js?v=rush33";
 const load = new T.TextureLoader();
 export const photos = Object.fromEntries(
   ["vegas", "canyon", "coast", "finish", "memorial", "hero"].map((id) => [
     id,
-    load.load(id + ".webp?v=rush32"),
+    load.load(id + ".webp?v=rush33"),
   ]),
 );
 // Independent channels for aggregate, ripples and surface roughness.

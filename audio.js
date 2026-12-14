@@ -21,7 +21,22 @@ let vegasRadio = false,
   options;
 export function startAudio(o) {
   options = o;
-  if (!window.AudioContext) return;
+  // Safari can deny audio or interrupt a context independently of graphics.
+  // A partial graph must not be used by rev(), cue() or the music timer.
+  try {
+    if (!window.AudioContext) return;
+    initAudio();
+  } catch (error) {
+    const failed = ac;
+    ac = undefined;
+    if (failed)
+      try {
+        failed.close().catch(() => {});
+      } catch {}
+    console.warn("Continuing without game audio", error);
+  }
+}
+function initAudio() {
   if (!ac) {
     ac = new AudioContext();
     music = ac.createGain();
@@ -54,11 +69,13 @@ export function startAudio(o) {
     filter.type = "bandpass";
     ambience = ac.createGain();
     ambience.gain.value = 0;
-    source.connect(filter).connect(ambience).connect(fx);
+    source.connect(filter);
+    filter.connect(ambience);
+    ambience.connect(fx);
     source.start();
     setInterval(sequence, 40);
   }
-  ac.resume();
+  ac.resume().catch(() => {});
   mix();
 }
 export function mix(id = station, mute = muted) {
@@ -89,7 +106,7 @@ function tone(hz, duration, type, vol, time, out, end) {
   note.stop(time + duration);
 }
 function sequence() {
-  if (station === 3 || muted) return;
+  if (!ac || station === 3 || muted) return;
   if (next < ac.currentTime) next = ac.currentTime + 0.01;
   while (next < ac.currentTime + 0.12) {
     let i = beat % 16,
@@ -136,12 +153,15 @@ export function cue(hz = 640, d = 0.32, end = hz) {
   if (ac) tone(hz, d, "triangle", 0.4, ac.currentTime, fx, end);
 }
 export function speak(text) {
-  if (muted || !options?.voice || !window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const line = new SpeechSynthesisUtterance(text);
-  line.volume = (options.voice * options.master) / 10000;
-  line.rate = 1.22;
-  speechSynthesis.speak(line);
+  if (muted || !options?.voice) return;
+  try {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    speechSynthesis.cancel();
+    const line = new SpeechSynthesisUtterance(text);
+    line.volume = (options.voice * options.master) / 10000;
+    line.rate = 1.22;
+    speechSynthesis.speak(line);
+  } catch {}
 }
 export function rev(g) {
   if (!ac) return;

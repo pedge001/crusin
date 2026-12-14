@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=rush32";
+import * as T from "./engine.js?v=rush33";
 const { sin, cos, PI, abs, pow } = Math;
 const paint = -1,
   glass = -2,
@@ -29,11 +29,43 @@ export function vehicleLighting(phase, tunnel, fog, photo, city) {
 }
 // One mesh per car. The clear coat uses a stylized sky, horizon and two long
 // softbox highlights reflected about the smooth body normals.
-function enamel(c) {
+function makePlate(variant) {
+  const plate = document.createElement("canvas");
+  plate.width = 512;
+  plate.height = 176;
+  const ctx = plate.getContext("2d");
+  ctx.fillStyle = "#eceadb";
+  ctx.fillRect(0, 0, 512, 176);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = "#868985";
+  ctx.strokeRect(5, 5, 502, 166);
+  ctx.textAlign = "center";
+  ctx.font = "italic bold 34px serif";
+  ctx.fillStyle = "#ad2526";
+  ctx.fillText("Pacific", 256, 40);
+  ctx.fillStyle = "#12213c";
+  ctx.font = "bold 130px sans-serif";
+  ctx.fillText(["RUSH GT", "APEX RS", "TMPST X"][variant], 256, 150, 454);
+  for (const x of [82, 430])
+    for (const y of [22, 155]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, 2 * PI);
+      ctx.fill();
+    }
+  const map = new T.CanvasTexture(plate);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+function enamel(c, hero, variant) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
+    defines: hero ? { PLAYER: 1 } : {},
     uniforms: {
       ...shared,
+      plateMap: { value: hero ? makePlate(variant) : null },
+      scenery: { value: null },
+      probeView: { value: new T.Matrix4() },
+      live: { value: 0 },
       bodyColor: { value: new T.Color(c) },
       stopping: { value: 0 },
       wheel: { value: 0 },
@@ -69,6 +101,11 @@ function enamel(c) {
  gl_Position=projectionMatrix*viewMatrix*world;
  }`,
     fragmentShader: `
+ #ifdef PLAYER
+ uniform sampler2D scenery,plateMap;
+ uniform mat4 probeView;
+ uniform float live;
+ #endif
  uniform float city;uniform sampler2D environment;uniform vec3 bodyColor,haze;
  uniform float stopping,dusk,inside,nearFog,farFog;
  varying vec4 kind;
@@ -95,6 +132,15 @@ function enamel(c) {
  env=mix(env,vec3(.018,.024,.034)+windowGlow*vec3(.68,.36,.17),panels*city);
  float lamp=pow(max(0.,1.-abs(abs(r.x)-.56)),23.)*smoothstep(.4,.86,cos(r.y*27.+distanceTravelled*1.24));
  env=mix(env,vec3(.028,.022,.014)+lamp*vec3(1.,.56,.23),inside);
+ #ifdef PLAYER
+ // Project the reflected viewing ray into the rear-facing environment camera.
+ vec4 ray=probeView*vec4(r,0.);
+ vec2 uvR=ray.xy/max(ray.w,.001);
+ float weight=live*smoothstep(.05,.44,ray.w)*(1.-smoothstep(.68,1.,max(abs(uvR.x),abs(uvR.y))));
+ vec3 surroundings=texture2D(scenery,uvR*.5+.5).rgb;
+ env=mix(env,surroundings,weight*.93);
+ env=mix(env,vec3(.038,.034,.04)*(1.-.65*dusk),smoothstep(.05,.38,-r.y));
+ #endif
  float fresnel=.045+.955*pow(clamp(1.-dot(n,v),0.,1.),5.);
  vec3 H=normalize(v+normalize(vec3(-.48,.71,.47)));
  float ndh=max(0.,dot(n,H));
@@ -128,6 +174,49 @@ function enamel(c) {
  if(k==4.)rgb=vec3(1.,.07+.43*stopping,.014+.19*stopping);
  if(k==5.)rgb=vec3(.18,.16,.21)+env*.75+shine;
  if(k==6.)rgb=vec3(1.,.9,.64);
+ #ifdef PLAYER
+ float heightAO=smoothstep(.13,.94,local.y);
+ float highlight=pow(max(0.,1.-abs(r.y-.44+.11*r.x)),65.);
+ if(k==1.){
+   float metallic=.31+.69*max(0.,key);
+   float fold=smoothstep(.33,.75,local.y)-smoothstep(.76,.91,local.y);
+   float flank=smoothstep(.66,.98,abs(local.x));
+   vec3 base=bodyColor*(.103+.98*metallic*metallic+.072*n.y)*tint;
+   base*=.52+.48*heightAO;
+   base*=1.-flank*.23*fold;
+   vec3 spec=env*(.062+.64*edge+.13*heightAO)+env*bodyColor*.44;
+   spec+=vec3(1.,.89,.74)*(.68*clearCoat+.96*glint+.16*highlight+.072*strip)*(1.-dusk*.83)*(1.-inside*.76);
+   rgb=base+spec+bodyColor*pow(max(key,0.),3.)*.27;
+   rgb*=1.-.25*exp(-abs(local.y-.914)*52.)*smoothstep(1.91,2.2,local.z);
+   float grain=fract(sin(dot(floor(local.xy*860.+local.z*270.),vec2(37.1,76.31)))*14982.);
+   rgb+=.046*grain*max(key,0.)*heightAO;
+   rgb=rgb/(1.+.34*rgb);
+   rgb*=1.-.40*smoothstep(.87,.99,abs(local.x))*(1.-smoothstep(.15,.72,local.y));
+   rgb*=1.-.46*exp(-abs(local.y-.814)*21.)*smoothstep(1.93,2.22,local.z)*smoothstep(.29,.41,abs(local.x));
+ }
+ if(k==2.){
+   float rear=smoothstep(.6,1.23,local.z);
+   float seal=1.-.73*smoothstep(.56,.82,abs(local.x));
+   vec3 cabin=vec3(.006,.01,.016)*(.6+heightAO);
+   rgb=(cabin+env*(.17+.5*edge)+vec3(.01,.017,.025)*heightAO)*seal;
+   rgb*=1.-.28*rear*smoothstep(.85,.98,fract(local.y*24.));
+ }
+ if(k==3.||k==4.){
+   float lens=.81+.19*step(.35,fract(local.x*82.));
+   rgb=k==4.?vec3(1.,.035,.009)*(1.+stopping*2.):vec3(.39,.001,.003)*lens*(.72+stopping*1.9);
+   rgb+=env*.085;
+ }
+ if(k==5.) rgb=.05+env*.62+shine*.73;
+ if(k==7.){
+   vec2 st=vec2(local.x/.434+.5,(local.y-.683)/.149+.5);
+   rgb=texture2D(plateMap,st).rgb*(.49+.26*st.y-.2*dusk);
+ }
+ if(k==8.){
+   vec2 weave=local.xy*138.;
+   float fiber=sin((weave.x+weave.y)*3.14)*sin((weave.x-weave.y)*1.57);
+   rgb=vec3(.009,.011,.014)*(.93+.27*fiber)+env*.033+shine*.06;
+ }
+ #endif
  gl_FragColor=vec4(mix(rgb,haze,smoothstep(nearFog,farFog,length(eye))),1.);
  #include <colorspace_fragment>
  }`,
@@ -312,7 +401,7 @@ function build(type, variant, low) {
     block(trim, 0, roof, 2.04, 1.64, 0.066, 0.32);
   }
   if (racer || (hero && coupe)) {
-    block(trim, 0, 1.212, 2.06, 1.97, 0.058, 0.235);
+    block(hero ? -8 : trim, 0, 1.212, 2.06, 1.97, 0.058, 0.235);
     for (let f of [-1, 1])
       block(trim, f * 0.55, 1.105, 2.03, 0.042, 0.22, 0.11);
     if (racer)
@@ -412,18 +501,72 @@ function build(type, variant, low) {
           0.35 + 0.391 * sin((i * PI) / 12),
           z + 0.391 * cos((i * PI) / 12),
         ]);
-      side(paint, 0.029, arc);
-      axle = z;
-      for (let i = 0; i < 5; i++) {
-        const a = i * PI * 0.4;
-        add(
-          new T.BoxGeometry(0.018, 0.215, 0.044)
-            .translate(0, 0.139, 0)
-            .rotateX(a)
-            .translate(f * 1.067, 0.35, z),
-          chrome,
+      if (hero)
+        side(
+          trim,
+          0.061,
+          arc.map(([x, y, z]) => [x - 0.045, y - 0.019, z]),
         );
-      }
+      side(paint, hero ? 0.041 : 0.029, arc);
+      axle = z;
+      if (hero) {
+        disc(0x626167, f * 1.061, 0.35, z, 0.179, 0.006, true);
+        disc(trim, f * 1.065, 0.35, z, 0.104, 0.004, true);
+        for (let j = 0; j < 18; j++) {
+          const a = (j * PI) / 9;
+          disc(
+            black,
+            f * 1.065,
+            0.35 + 0.146 * sin(a),
+            z + 0.146 * cos(a),
+            0.008,
+            0.004,
+            true,
+          );
+        }
+        axle = 0;
+        block(0xcf2010, f * 1.067, 0.35, z + 0.148, 0.012, 0.145, 0.056);
+        axle = z;
+        for (const radius of [0.216, 0.239])
+          add(
+            new T.TorusGeometry(radius, 0.009, 5, 40)
+              .rotateY(PI / 2)
+              .translate(f * 1.075, 0.35, z),
+            chrome,
+          );
+        for (let i = 0; i < 5; i++) {
+          const a = i * PI * 0.4;
+          for (const j of [-1, 1]) {
+            add(
+              new T.BoxGeometry(0.024, 0.185, 0.019)
+                .rotateX(0.21 * j)
+                .translate(0, 0.141, j * 0.018)
+                .rotateX(a)
+                .translate(f * 1.082, 0.35, z),
+              chrome,
+            );
+          }
+          disc(
+            chrome,
+            f * 1.099,
+            0.35 + 0.048 * sin(a),
+            z + 0.048 * cos(a),
+            0.009,
+            0.01,
+            true,
+          );
+        }
+      } else
+        for (let i = 0; i < 5; i++) {
+          const a = i * PI * 0.4;
+          add(
+            new T.BoxGeometry(0.018, 0.215, 0.044)
+              .translate(0, 0.139, 0)
+              .rotateX(a)
+              .translate(f * 1.067, 0.35, z),
+            chrome,
+          );
+        }
       disc(trim, f * 1.08, 0.35, z, 0.071, 0.028, true);
       axle = 0;
     }
@@ -451,7 +594,7 @@ function build(type, variant, low) {
         ]);
       }
       side(black, 0.056, sweep);
-      side(brake, 0.041, offset(sweep, 0.04));
+      side(brake, hero ? 0.032 : 0.041, offset(sweep, 0.04));
       side(
         led,
         0.015,
@@ -465,7 +608,7 @@ function build(type, variant, low) {
           [0.811, 0.793, 2.068],
           [0.905, 0.845, 1.821],
         ];
-        side(brake, 0.022, under);
+        side(brake, hero ? 0.016 : 0.022, under);
         side(led, 0.01, offset(under, 0.02));
         side(brake, 0.015, [
           [0.598, 0.43, 2.251],
@@ -480,16 +623,28 @@ function build(type, variant, low) {
         ]);
       }
     }
-    side(black, 0.074, [
+    side(black, hero ? 0.065 : 0.074, [
       [0.38, 0.676, -2.218],
       [0.649, 0.714, -2.118],
       [0.876, 0.75, -1.847],
     ]);
-    side(head, 0.031, [
-      [0.38, 0.677, -2.272],
-      [0.681, 0.723, -2.181],
-      [0.922, 0.76, -1.9],
-    ]);
+    side(
+      head,
+      hero ? 0.011 : 0.031,
+      hero
+        ? [
+            [0.375, 0.686, -2.28],
+            [0.49, 0.714, -2.248],
+            [0.665, 0.756, -2.167],
+            [0.831, 0.782, -1.965],
+            [0.91, 0.753, -1.882],
+          ]
+        : [
+            [0.38, 0.677, -2.272],
+            [0.681, 0.723, -2.181],
+            [0.922, 0.76, -1.9],
+          ],
+    );
     if (!low) {
       for (let x of hero || racer ? [0.557, 0.746] : [0.655]) {
         disc(chrome, f * x, 0.288, back + 0.013, 0.069, 0.09);
@@ -498,7 +653,7 @@ function build(type, variant, low) {
     }
   }
   if (!cargo) {
-    loft(trim, [
+    loft(hero ? -8 : trim, [
       [0.145, 0.781, 1.55, 2.31],
       [0.256, 0.835, 1.49, 2.336],
       [0.36, 0.73, 1.52, 2.324],
@@ -511,7 +666,7 @@ function build(type, variant, low) {
       disc(chrome, 0, 0.87, 2.285, 0.059, 0.048);
       disc(0x1c2441, 0, 0.87, 2.312, 0.044, 0.011);
       block(black, 0, 0.681, 2.298, 0.49, 0.175, 0.034);
-      block(0xffe5b2, 0, 0.683, 2.321, 0.434, 0.13, 0.019);
+      if (!hero) block(0xffe5b2, 0, 0.683, 2.321, 0.434, 0.13, 0.019);
       loft(black, [
         [0.317, 0.692, -2.247, -1.816, 0.69],
         [0.36, 0.756, -2.288, -1.82, 0.7],
@@ -534,13 +689,14 @@ function build(type, variant, low) {
   }
   if (hero) {
     // Rolled trunk lip, inset diffuser and twin shoulder creases.
-    line(trim, 0.018, [
-      [-0.83, 0.98, 1.95],
-      [-0.64, 1.007, 2.135],
-      [0, 1.021, 2.22],
-      [0.64, 1.007, 2.135],
-      [0.83, 0.98, 1.95],
-    ]);
+    if (!wagon)
+      line(trim, 0.018, [
+        [-0.83, 0.98, 1.95],
+        [-0.64, 1.007, 2.135],
+        [0, 1.021, 2.22],
+        [0.64, 1.007, 2.135],
+        [0.83, 0.98, 1.95],
+      ]);
     for (const f of [-1, 1]) {
       line(paint, 0.014, [
         [f * 0.91, 0.46, 1.892],
@@ -581,7 +737,7 @@ function build(type, variant, low) {
     }
     // Side panel seams and fender vents.
     for (let f of [-1, 1]) {
-      line(0x841329, 0.005, [
+      line(0x23181b, 0.005, [
         [0.886 * f, 0.966, 0.175],
         [0.985 * f, 0.789, 0.176],
         [0.978 * f, 0.479, 0.15],
@@ -598,28 +754,133 @@ function build(type, variant, low) {
           0.155,
         );
     }
-    // Bespoke plate typography and a high-mounted stop lamp.
-    const letters = [
-      "110101110101101",
-      "101101101101111",
-      "111100111001111",
-      "101101111101101",
-    ];
-    letters.forEach((glyph, j) =>
-      [...glyph].forEach((v, i) => {
-        if (v === "1")
-          block(
-            black,
-            (j - 1.5) * 0.089 + ((i % 3) - 1) * 0.021,
-            0.68 + (2 - Math.floor(i / 3)) * 0.02,
-            2.339,
-            0.019,
-            0.019,
-            0.011,
-          );
-      }),
-    );
-    block(brake, 0, 1.379, 0.953, 0.51, 0.018, 0.028);
+    // Sculpted bumper and recessed exhaust surround meet the outer arches.
+    loft(paint, [
+      [0.235, 0.88, 1.82, 2.21, 0.34],
+      [0.31, 0.971, 1.78, 2.249, 0.36],
+      [0.42, 0.985, 1.76, 2.284, 0.4],
+      [0.475, 0.966, 1.75, 2.287, 0.43],
+      [0.51, 0.9, 1.79, 2.26, 0.46],
+    ]);
+    loft(-8, [
+      [0.15, 0.83, 1.68, 2.26, 0.3],
+      [0.19, 0.892, 1.66, 2.287, 0.32],
+      [0.315, 0.889, 1.73, 2.289, 0.35],
+      [0.377, 0.847, 1.78, 2.281, 0.39],
+      [0.39, 0.78, 1.82, 2.258, 0.45],
+    ]);
+    for (const f of [-1, 1]) {
+      add(
+        new T.SphereGeometry(1, 28, 12)
+          .scale(0.204, 0.104, 0.086)
+          .translate(f * 0.645, 0.286, 2.256),
+        black,
+      );
+      // Flared rear haunches, with a narrow shut line at the edge of the hatch.
+      line(trim, 0.009, [
+        [f * 0.955, 0.468, 1.91],
+        [f * 0.88, 0.467, 2.118],
+        [f * 0.76, 0.462, 2.205],
+      ]);
+      line(black, 0.006, [
+        [f * 0.77, 0.926, 2.053],
+        [f * 0.63, 0.96, 2.176],
+        [0, 0.96, 2.259],
+      ]);
+      line(trim, 0.012, [
+        [f * 0.8, 0.994, tail - 0.285],
+        [f * 0.692, (roof + 1) * 0.5, (tail + top) * 0.5 - 0.175],
+        [f * 0.557, roof - 0.037, top - 0.145],
+      ]);
+      // Headlamp projectors and slatted front brake ducts.
+      for (const x of [0.46, 0.57]) {
+        const z = -2.29 + (x - 0.46) * 0.31;
+        disc(trim, f * x, 0.68, z, 0.052, 0.018);
+        disc(chrome, f * x, 0.68, z - 0.014, 0.041, 0.012);
+        disc(head, f * x, 0.68, z - 0.021, 0.029, 0.008);
+      }
+      for (let k = 0; k < 4; k++)
+        block(
+          0x383741,
+          f * 0.461,
+          0.343 + 0.039 * k,
+          -2.288,
+          0.397,
+          0.012,
+          0.016,
+        );
+      line(paint, 0.012, [
+        [f * 0.35, 0.843, -2.031],
+        [f * 0.42, 0.947, -1.55],
+        [f * 0.59, 0.989, -1.125],
+      ]);
+      line(trim, 0.007, [
+        [f * 0.36, 0.837, -2.041],
+        [f * 0.567, 0.842, -1.976],
+        [f * 0.81, 0.824, -1.765],
+      ]);
+    }
+    // A short swept aerial along the rear edge of the roof.
+    loft(paint, [
+      [roof + 0.035, 0.041, top - 0.59, top - 0.338],
+      [roof + 0.066, 0.03, top - 0.491, top - 0.361],
+      [roof + 0.121, 0.004, top - 0.39, top - 0.368],
+    ]);
+    block(-7, 0, 0.683, 2.328, 0.434, 0.149, 0.01);
+    // Centre stop strip, carbon aero elements and polished rolled exhaust tips.
+    const stopY = roof - 0.084,
+      stopZ = top + 0.161;
+    block(black, 0, stopY, stopZ, 0.49, 0.032, 0.036);
+    block(led, 0, stopY, stopZ + 0.022, 0.46, 0.012, 0.014);
+    for (const f of [-1, 1]) {
+      if (wagon && f === 1)
+        line(trim, 0.01, [
+          [0, 1.052, tail + 0.065],
+          [0.21, 1.097, tail + 0.052],
+          [0.468, 1.13, tail + 0.016],
+        ]);
+      if (coupe) block(-8, f * 0.98, 1.21, 2.06, 0.025, 0.146, 0.32);
+      for (const x of [0.557, 0.746]) {
+        add(
+          new T.TorusGeometry(0.064, 0.009, 6, 32).translate(
+            f * x,
+            0.288,
+            2.36,
+          ),
+          chrome,
+        );
+        disc(black, f * x, 0.288, 2.355, 0.055, 0.008);
+      }
+      for (let i = 0; i < 3; i++) {
+        const fin = new T.BoxGeometry(0.018, 0.13, 0.31)
+          .rotateX(-0.19)
+          .translate(f * (0.1 + 0.153 * i), 0.19, 2.21);
+        add(fin, -8);
+      }
+      for (let i = 0; i < 5; i++) {
+        const u = 0.409 + i * 0.055;
+        block(
+          led,
+          f * u,
+          0.801 + i * 0.009,
+          2.321 - i * i * 0.0058,
+          0.026,
+          0.011,
+          0.017,
+        );
+      }
+      line(trim, 0.007, [
+        [f * 0.36, 0.816, 2.296],
+        [f * 0.31, 0.763, 2.293],
+        [f * 0.284, 0.556, 2.293],
+        [0, 0.532, 2.305],
+      ]);
+      line(chrome, 0.005, [
+        [f * 0.32, 0.521, 2.31],
+        [f * 0.48, 0.522, 2.299],
+        [f * 0.64, 0.545, 2.237],
+      ]);
+    }
   }
   const geometry = new T.BufferGeometry();
   for (let [name, values, size] of [
@@ -656,7 +917,7 @@ export function vehicle(c, type, variant = 0) {
     return models.get(key);
   }
   const root = new T.Group(),
-    body = new T.Mesh(geometry(false), enamel(c));
+    body = new T.Mesh(geometry(false), enamel(c, type === "hero", variant));
   root.add(body);
   if (type === "ghost") return root;
   const shadow = new T.Mesh(footprint, soft);

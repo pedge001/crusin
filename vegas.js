@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=rush32";
+import * as T from "./engine.js?v=rush33";
 // Geometry is batched per road chunk by the shared renderer. The arch uses
 // continuous world coordinates, so its light ribbons cross chunk boundaries.
 const newDie = new T.BoxGeometry(),
@@ -273,17 +273,17 @@ export function vegasBlock(tools) {
       const d = X + f * (w + 6 + seed * 7);
       if (s % 10 === 0) plant(brush, d, Y - 0.2, Z, 1.25 + seed, 2.6);
       if (s % 35 === 0) {
-        const hills = s < 1810 || (s >= 3500 && s < 4410);
+        const { cx, radius, depth, angle, hills } = Rush.vegas.mountain(s, f);
         part(
           stone,
           hills ? 0x885f43 : 0xba794e,
-          X + f * (hills ? 47 : 116),
+          cx,
           Y - 6,
           Z,
-          hills ? 26 : 58,
+          radius,
           (hills ? 25 : 14) + 27 * seed,
-          42,
-          seed,
+          depth,
+          angle,
         );
       }
       if (s % 45 === 0 && s > 1450) {
