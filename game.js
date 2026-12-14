@@ -1,4 +1,16 @@
-import { weatherFX } from "./weather.js?v=rush43";
+import { controller, powertrain } from "./feedback.js?v=rush44";
+const rumble = controller();
+let engineState, activePad;
+function silence() {
+  rumble.stop();
+  engineState = undefined;
+  rev(null);
+}
+window.addEventListener("gamepaddisconnected", () => rumble.stop());
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) rumble.stop();
+});
+import { weatherFX } from "./weather.js?v=rush44";
 import {
   impactSound,
   startAudio,
@@ -7,7 +19,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush43";
+} from "./audio.js?v=rush44";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -50,6 +62,8 @@ let opts = {
   master: 70,
   music: 45,
   fx: 70,
+  engineVolume: 78,
+  vibration: reduced ? 0 : 75,
   voice: 40,
   ...read("prefs2", {}),
 };
@@ -109,7 +123,7 @@ function home() {
   panel.hidden = hud.hidden = true;
   document.body.className = "";
   keys = {};
-  rev(null);
+  silence();
   mix(3, muted);
   attract = Date.now();
   $("#start").focus({ preventScroll: true });
@@ -167,6 +181,8 @@ function settings() {
     ["master", "Master volume"],
     ["music", "Music"],
     ["fx", "Effects"],
+    ["engineVolume", "Engine volume"],
+    ["vibration", "Controller vibration"],
     ["voice", "Announcer"],
   ]) {
     const v = opts[k];
@@ -464,7 +480,7 @@ function loadingError(err) {
   console.error(err);
   demo = false;
   hud.hidden = true;
-  rev(null);
+  silence();
   screen(
     "error",
     "PIT STOP",
@@ -481,7 +497,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush43")).render;
+  render = (await import("./lite.js?v=rush44")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -526,7 +542,7 @@ async function loadRace(isDemo) {
         let timer;
         try {
           const module = await Promise.race([
-            import("./view.js?v=rush43"),
+            import("./view.js?v=rush44"),
             new Promise((_, reject) => {
               timer = setTimeout(
                 () => reject(Error("3D loading timed out")),
@@ -576,13 +592,13 @@ function pause() {
   releaseAll();
   mode = "paused";
   keys = {};
-  rev(null);
+  silence();
   mix(3, muted);
   screen(
     "paused",
     "PAUSED",
     "<p>" +
-      R.names[g.seg] +
+      (g.route?.name || R.names[g.seg]) +
       " • " +
       fmt(g.t) +
       "</p>" +
@@ -688,7 +704,7 @@ async function board(group = category(0), localOnly = false) {
 function result() {
   releaseAll();
   if (demo) return home();
-  rev(null);
+  silence();
   keys = {};
   mix(3, muted);
   const win = g.done === "finish";
@@ -949,7 +965,7 @@ let padDenied = false;
 function gamepad() {
   if (padDenied) return;
   try {
-    return navigator.getGamepads?.()[0];
+    return Array.from(navigator.getGamepads?.() || []).find(Boolean);
   } catch {
     padDenied = true;
   }
@@ -980,6 +996,7 @@ function input() {
         : panel.querySelector("button")
       )?.click();
   });
+  activePad = p;
   pad = buttons;
   const k = keys;
   let steer =
@@ -1022,6 +1039,15 @@ function step(bits) {
     if (g.t > 1200) home();
     return;
   }
+  engineState = powertrain(g, bits, engineState);
+  if (!document.hidden)
+    rumble.update(
+      activePad,
+      g,
+      opts.vibration,
+      engineState.shifted,
+      performance.now(),
+    );
   for (const [msg, param] of g.events) {
     if (
       msg === "Wildlife!" ||
@@ -1085,7 +1111,7 @@ function step(bits) {
     announce("BRIDGE • 90 MPH MIN", 20);
   if (g.done === "finish" && R !== Rush && !demo) {
     mode = "finish";
-    rev(null);
+    silence();
     cue(520, 0.68, 1040);
     $("#route").textContent = "6/6 • FINISH";
     $("#clock").textContent = fmt(g.t);
@@ -1156,12 +1182,12 @@ function draw() {
   }
   hud.classList.toggle("cockpit", lite && view === 2 && !keys.KeyB && !pad[11]);
   if (demo) return;
-  rev(g);
+  rev(g, engineState);
   $("#rank").innerHTML =
     "<strong>" +
     g.rank +
     "</strong>/10<br><small>" +
-    R.names[g.seg] +
+    (g.route?.name || R.names[g.seg]) +
     "</small>" +
     rivalCue(g);
   $("#clock").textContent = Math.max(0, g.time).toFixed(1);
@@ -1202,9 +1228,9 @@ function draw() {
     (opts.preview &&
     R !== Rush &&
     ((R.canyonTrack && g.s > 6540 && g.s < 6940) ||
-      Math.abs(R.yaw(g.s + 85) - R.yaw(g.s)) > 0.21)
+      Math.abs(R.roadYaw(g, g.s + 85) - R.roadYaw(g)) > 0.21)
       ? (R.canyonTrack && g.s > 6540 && g.s < 6940) ||
-        R.yaw(g.s + 85) > R.yaw(g.s)
+        R.roadYaw(g, g.s + 85) > R.roadYaw(g)
         ? "RIGHT ›› "
         : "‹‹ LEFT "
       : "") +

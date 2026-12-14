@@ -17,6 +17,11 @@ let vista = false,
   fx,
   engine,
   motor,
+  crank,
+  exhaust,
+  intake,
+  hiss,
+  profile,
   station = 0,
   beat = 0,
   next = 0,
@@ -58,9 +63,20 @@ function initAudio() {
     echo.connect(ac.destination);
     echo.connect(delay);
     motor = ac.createOscillator();
-    motor.type = "triangle";
-    motor.connect(engine);
+    profile = null;
+    exhaust = ac.createBiquadFilter();
+    exhaust.type = "lowpass";
+    exhaust.Q.value = -3;
+    motor.connect(exhaust);
+    exhaust.connect(engine);
     motor.start();
+    crank = ac.createOscillator();
+    crank.type = "triangle";
+    const low = ac.createGain();
+    low.gain.value = 0.55;
+    crank.connect(low);
+    low.connect(engine);
+    crank.start();
     // Filter a looping noise bed for the storm and distant crowd.
     const noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const samples = noise.getChannelData(0);
@@ -84,6 +100,13 @@ function initAudio() {
     source.connect(rubber);
     rubber.connect(tireNoise);
     tireNoise.connect(fx);
+    intake = ac.createBiquadFilter();
+    intake.type = "bandpass";
+    intake.Q.value = 1.4;
+    hiss = ac.createGain();
+    source.connect(intake);
+    intake.connect(hiss);
+    hiss.connect(engine);
     source.start();
     setInterval(sequence, 40);
   }
@@ -190,9 +213,14 @@ export function speak(text) {
     speechSynthesis.speak(line);
   } catch {}
 }
-export function rev(g) {
+export function rev(g, state) {
   if (!ac) return;
-  const scrub = g && !g.slide && !g.spin && !g.flight ? g.scrub || 0 : 0;
+  const scrub =
+    g && !g.flight && g.h < 0.1
+      ? g.slide || g.spin
+        ? Math.min(13, g.v * 0.32)
+        : g.scrub || 0
+      : 0;
   tireNoise.gain.setTargetAtTime(
     Math.min(0.22, Math.max(0, scrub - 3) * 0.021),
     ac.currentTime,
@@ -240,21 +268,41 @@ export function rev(g) {
     }
   } else lastChime = -1;
   ambience.gain.setTargetAtTime(level, ac.currentTime, 0.12);
+  const track = g && (g.track === "coast" ? Rush : Rush[g.track]);
   const tunnel =
-    g &&
-    g.track !== "vegas" &&
-    (pnwRadio ? Rush.pnw : g.track === "canyon" ? Rush.canyon : Rush).tunnelAt(
-      g.s,
-    );
+    track &&
+    (track.tunnelAt(g.s) || (g.route && track.branch(g.route, g.s).covered));
   echo.gain.setTargetAtTime(tunnel && !muted ? 0.4 : 0, ac.currentTime, 0.06);
-  motor.frequency.value = g ? 43 + (g.v % 16) * 4 + g.v * 0.75 : 40;
-  engine.gain.setTargetAtTime(
-    g ? (tunnel ? 0.36 : 0.17) : 0,
-    ac.currentTime,
-    0.05,
+  const now = ac.currentTime;
+  if (!g || !state) {
+    engine.gain.setTargetAtTime(0, now, 0.025);
+    return;
+  }
+  if (profile !== state.profile) {
+    profile = state.profile;
+    const harmonics = Float32Array.of(0, ...profile.partials);
+    if (ac.createPeriodicWave && motor.setPeriodicWave) {
+      motor.setPeriodicWave(
+        ac.createPeriodicWave(new Float32Array(harmonics.length), harmonics),
+      );
+    } else motor.type = "triangle";
+  }
+  const { rpm, load } = state;
+  const firing = (rpm * profile.pulses) / 60;
+  motor.frequency.setTargetAtTime(firing, now, 0.046);
+  crank.frequency.setTargetAtTime(rpm / 60, now, 0.055);
+  exhaust.frequency.setTargetAtTime(200 + firing * (1.2 + load * 4), now, 0.06);
+  intake.frequency.setTargetAtTime(
+    (g.nitro ? 1900 : 310) + firing * 2.5,
+    now,
+    0.09,
   );
-  if (g?.slide && g.t % 5 === 0) cue(1140, 0.12, 740);
-  if (g?.nitro && g.t % 9 === 0) cue(188, 0.23, 660);
+  hiss.gain.setTargetAtTime(g.nitro ? 0.85 : 0.06 + load * 0.25, now, 0.075);
+  const levelEngine =
+    ((0.12 + load * 0.18 + (rpm / profile.limit) * 0.05) *
+      (options.engineVolume ?? 78)) /
+    100;
+  engine.gain.setTargetAtTime(levelEngine, now, 0.032);
 }
 
 // A short filtered noise transient plus the object's resonant pitch.

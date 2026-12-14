@@ -1,13 +1,13 @@
-import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush43";
-import { trails, roadside } from "./effects.js?v=rush43";
-import { cockpit } from "./cockpit.js?v=rush43";
-import { plants, foliage } from "./foliage.js?v=rush43";
+import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush44";
+import { trails, roadside } from "./effects.js?v=rush44";
+import { cockpit } from "./cockpit.js?v=rush44";
+import { plants, foliage } from "./foliage.js?v=rush44";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush43";
-import * as T from "./engine.js?v=rush43";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush44";
+import * as T from "./engine.js?v=rush44";
 import {
   sky,
   lighting,
@@ -15,7 +15,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush43";
+} from "./world.js?v=rush44";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -212,6 +212,9 @@ const drivers = palette.map((c, i) => vehicle(c, "rival", i % 3)),
 drivers.forEach((o) => scene.add(o));
 const signs = new Map();
 function sign(s, d, h, w, H, msg, bg = "#09655c", fg = "#fff8d9", angle = 0) {
+  const r = R.forkAt(s);
+  if (r && d * r.side > width(s) && msg !== "B2" && msg !== "SUNSET FUEL")
+    return;
   const key = msg + bg + fg;
   if (!signs.has(key)) {
     const el = document.createElement("canvas");
@@ -264,24 +267,6 @@ function forestBlock(s, X, Y, Z, w, j, slab, plant) {
   const cityBridge = s >= 2960 && s < 3150,
     shore = j === 0 || j === 3 || j === 5;
   const steel = 0x376462;
-  const cut = R.cuts.find(([a, b]) => s >= a && s < b);
-  if (cut) {
-    const f = cut[2],
-      u = (s - cut[0]) / (cut[1] - cut[0]);
-    slab(f * (w + 2.2), -0.07, 6, 0.15, 0x76563f);
-    for (const track of [-0.72, 0.72])
-      slab(
-        f * (w + 1.9 + 1.25 * sin(u * PI) + track),
-        0.02,
-        0.4,
-        0.025,
-        0xb7a17b,
-      );
-    if (u > 0.18 && u < 0.83) {
-      slab(f * (w + 0.1), 0.08, 0.35, 0.16, 0x655f47);
-      if (s % 15 === 0) plant(brush, X + f * (w + 0.15), Y, Z, 0.8, 0.65);
-    }
-  }
   for (const f of [-1, 1]) {
     const river = bridge || cityBridge || (shore && f < 0);
     const edge = X + f * (w + 3.4);
@@ -408,7 +393,7 @@ function forestBlock(s, X, Y, Z, w, j, slab, plant) {
         plant(fir, edge + f, Y, Z, 6, 4);
       }
     } else {
-      const offset = cut && cut[2] === f ? 6 : 0;
+      const offset = 0;
       if (j === 3 && s >= 4150 && s <= 4240) {
         const h = 35 + 6 * sin(s);
         part(stone, 0x415340, edge + 24, Y + 4, Z, 14, h, 12);
@@ -501,12 +486,12 @@ function forestBlock(s, X, Y, Z, w, j, slab, plant) {
     if (!R.tunnelAt(s - 5)) part(stone, 0x4c614b, X, Y + 12, Z, 16, 4.6, 9);
   }
   if (s === 3675) {
-    part(pole, 0xd5b894, X - 16, Y + 1, Z, 5, 8, 5);
-    part(pine, 0x3a7367, X - 16, Y + 7, Z, 6, 5, 6);
+    part(pole, 0xd5b894, X - 44, Y + 1, Z, 5, 8, 5);
+    part(pine, 0x3a7367, X - 44, Y + 7, Z, 6, 5, 6);
     for (let i = 0; i < 8; i++)
       box(
         0x2e4144,
-        X - 16 + 4.8 * sin((i * PI) / 4),
+        X - 44 + 4.8 * sin((i * PI) / 4),
         Y + 3,
         Z + 4.8 * cos((i * PI) / 4),
         1.2,
@@ -599,6 +584,345 @@ function forestMotion(g) {
   );
   ferry.visible = g.s > 6100;
   ferry.position.set(x(6580) - 56 + 16 * sin(g.t / 350), y(6580) - 1, -6580);
+}
+
+// Remove roadside props from the right of way before adding the fork.
+// Keep the highway and ground, except where the casino ramp descends.
+function reserveForks() {
+  for (const batch of Object.values(batches)) {
+    batch.items = batch.items.filter(([m]) => {
+      const e = m.elements,
+        z = -e[14];
+      const r = R.routes.find((r) => z >= r.start - 22 && z <= r.end + 22);
+      if (!r) return true;
+      const offset = (e[12] - x(z)) * r.side;
+      if (offset < width(z) + 0.4) return true;
+      if (batch.geo === mesa) {
+        e[12] += r.side * 33;
+        return true;
+      }
+      if (Math.abs(e[0]) > 100) return r.kind !== "garage";
+      return offset > width(z) + 31 + Math.hypot(e[0], e[8]) * 1.2;
+    });
+  }
+}
+function forkRoad(start, plant) {
+  for (const r of R.routes) {
+    const f = r.side,
+      k = r.kind;
+    const dirt = ["dirt", "fire", "timber", "lake", "rail", "ravine"].includes(
+      k,
+    );
+    const paint = k === "garage" ? 0x56e4ff : dirt ? 0xe5c18a : 0xffca5d;
+    const surface =
+      k === "lake"
+        ? 0xc1a482
+        : dirt
+          ? 0x8d6446
+          : k === "garage"
+            ? 0x464656
+            : 0x404352;
+    for (
+      let s = Math.max(start, r.start);
+      s < Math.min(start + 200, r.end);
+      s += 2.5
+    ) {
+      const end = s + 2.5,
+        z = s + 1.25,
+        p = s - r.start,
+        exit = r.end - s;
+      const a = R.branch(r, s),
+        b = R.branch(r, end),
+        mid = R.branch(r, z);
+      const X = x(z) + mid.center,
+        Y = y(z) + mid.height,
+        Z = -z;
+      // Match both ends of every strip to the sampled branch tangent.
+      function strip(d, h, w, t, c, luminous = false, edge = 0) {
+        const left = x(s) + a.center + d + edge * a.half,
+          right = x(end) + b.center + d + edge * b.half;
+        const lo = y(s) + a.height,
+          hi = y(end) + b.height;
+        part(
+          cube,
+          c,
+          (left + right) / 2,
+          (lo + hi) / 2 + h,
+          Z,
+          w,
+          t,
+          2.515,
+          0,
+          0,
+          0,
+          luminous,
+        );
+        const m =
+          batches[(luminous ? "L" : "M") + cube.id].items.at(-1)[0].elements;
+        m[8] = left - right;
+        m[9] = lo - hi;
+      }
+      const away = abs(mid.center) - width(z);
+      const separated = away > mid.half + 2.3;
+      const ramp = k === "garage";
+      const cover = mid.covered;
+
+      const outer = mid.half + 1;
+      if (separated) {
+        const inner = width(z) + 2.48;
+        box(0x686661, x(z) + f * inner, y(z) + 0.51, Z, 0.32, 1.06, 2.75);
+      }
+      if (ramp) {
+        // Open trench with retaining walls as the road drops below street level.
+        const depth = mid.height;
+        box(0x282336, x(z) + f * (width(z) + 54), y(z) - 10, Z, 105, 0.6, 2.6);
+        if (away > mid.half + 1) {
+          strip(0, (-depth - 1) / 2, 0.48, 1 - depth, 0x45404f, false, -f);
+          strip(0, (-depth - 1) / 2, 0.48, 1 - depth, 0x45404f, false, f);
+        }
+      }
+      strip(0, -0.18, mid.half * 2 + 0.22, 0.39, surface);
+      if (!ramp && mid.height > 0.1)
+        strip(
+          0,
+          -mid.height * 0.5 - 0.32,
+          mid.half * 2,
+          mid.height + 0.36,
+          0x54493e,
+        );
+      for (const side of [-1, 1]) {
+        if (side !== f && !separated) continue;
+        strip(-side * 0.22, 0.032, 0.11, 0.02, paint, false, side);
+        strip(0, 0.37, 0.21, 0.75, dirt ? 0x78604a : 0x858683, false, side);
+        if (s % 10 === 0) {
+          const bx = X + side * mid.half;
+          box(0x383735, bx, Y + 0.68, Z, 0.16, 1.3, 0.19);
+          light(bx, Y + 1.22, Z, 0.17, 0.15, 0.21, paint);
+        }
+        if (cover) {
+          strip(
+            side * 0.15,
+            3,
+            0.54,
+            6.8,
+            ramp ? 0x535169 : 0x6d6257,
+            false,
+            side,
+          );
+          strip(
+            -side * 0.18,
+            1.35,
+            0.08,
+            0.16,
+            ramp ? 0xde2e80 : 0xff9c3c,
+            true,
+            side,
+          );
+          if (ramp) {
+            strip(-side * 0.2, 1.82, 0.1, 0.21, 0xffc33d, true, side);
+            strip(-side * 0.2, 5.22, 0.1, 0.15, 0x68eaff, true, side);
+          }
+          if (s % 15 === 0) {
+            strip(-side * 0.25, 3.1, 0.38, 6.3, 0x32313a, false, side);
+            light(
+              X + side * (mid.half - 0.82),
+              Y + 5.51,
+              Z,
+              0.36,
+              0.14,
+              2.1,
+              ramp ? 0x63faff : 0xffe0a7,
+            );
+          }
+        }
+      }
+      if (mid.obstacle) {
+        const post = mid.obstacle;
+        strip(
+          (-post * mid.inset) / 2,
+          0.65,
+          mid.inset,
+          1.3,
+          ramp ? 0x93601f : 0x886345,
+          false,
+          post,
+        );
+        strip(
+          -post * mid.inset,
+          0.94,
+          0.06,
+          0.24,
+          s % 5 ? 0xffb147 : 0x292428,
+          true,
+          post,
+        );
+        if (s % 5 === 0)
+          light(
+            X + post * (mid.half - 0.58),
+            Y + 1.39,
+            Z,
+            0.62,
+            0.13,
+            0.45,
+            0xffb32e,
+          );
+      }
+      if (cover) {
+        strip(0, 6.08, mid.half * 2 + 1.2, 0.79, 0x3e3943);
+        if (ramp && s % 10 === 0)
+          light(X, Y + 5.63, Z, mid.half * 1.2, 0.13, 0.38, 0xbdefff);
+        if (ramp && s % 40 === 0)
+          sign(
+            z,
+            mid.center + f * (mid.half - 0.33),
+            3.9,
+            1.4,
+            1,
+            "B2",
+            "#792356",
+          );
+      }
+      if (dirt)
+        for (const t of [-1, 1])
+          strip(
+            t * 0.83,
+            0.033,
+            0.34,
+            0.023,
+            k === "lake" ? 0x907660 : 0x70513d,
+          );
+      else if (s % 10 === 0) strip(0, 0.034, 0.1, 0.024, 0xd4ccba);
+      if (r.jump && p >= 190 && p < 205)
+        strip(
+          0,
+          0.053,
+          mid.half * 1.85,
+          0.035,
+          p % 5 === 0 ? 0xe1a042 : 0x3d3731,
+        );
+      if (k === "rail")
+        for (const t of [-1, 1])
+          strip(f * (outer + 1) + t * 0.79, 0.39, 0.11, 0.19, 0x55555c);
+      if (s % 5 !== 0) continue;
+      const verge = X + f * (outer + 1);
+      if (k === "rail") {
+        for (let n = 0; n < 4; n++)
+          box(0x5a3a25, verge, Y + 0.14, Z + n * 1.25, 2.5, 0.22, 0.38);
+        if (s % 55 === 0) {
+          box(0x644631, verge + f * 2, Y + 3, Z, 0.24, 6, 0.24);
+          box(0x594228, verge + f * 2, Y + 5, Z, 3, 0.2, 0.21);
+        }
+      } else if (k === "works") {
+        box(p % 10 ? 0xdf6229 : 0xf9ead1, verge, Y + 0.63, Z, 1, 1.32, 4.8);
+        if (s % 70 === 0) {
+          const post = verge + f * 6;
+          box(0xf4a736, post, Y + 11, Z, 1.1, 23, 1);
+          box(0xe28e21, post, Y + 22, Z, 26, 1.1, 0.9);
+          for (let j = 0; j < 6; j++)
+            box(
+              0x655858,
+              post,
+              Y + 2 + j * 3.4,
+              Z + 0.6,
+              0.15,
+              3.7,
+              0.12,
+              0,
+              j % 2 ? 0.32 : -0.32,
+            );
+          light(post, Y + 23, Z, 0.45, 0.45, 0.45, 0xff3522);
+        }
+      } else if (k === "fuel") {
+        if (p % 100 === 0) {
+          box(0xef4730, verge + f * 6, Y + 5, Z, 13, 0.8, 23);
+          light(verge + f * 6, Y + 4.5, Z, 13, 0.22, 23, 0xffe9c2);
+          for (const t of [-7, 0, 7]) {
+            box(0xe3e3d9, verge + f * 3, Y + 2, Z + t, 0.6, 5, 0.6);
+            box(0xc53220, verge + f * 2, Y + 0.91, Z + t, 1.25, 1.8, 1.1);
+            light(verge + f * 1.35, Y + 1.3, Z + t, 0.08, 0.48, 0.72, 0xedffe9);
+          }
+          sign(
+            z - 11.6,
+            mid.center + f * (outer + 7),
+            5,
+            12,
+            1.45,
+            "SUNSET FUEL",
+            "#9e2d21",
+          );
+        }
+      } else if (k === "garage") {
+        if (s % 15 === 0) {
+          part(tower, 0x584562, verge + f * 9, y(z) + 14, Z, 14, 32, 14);
+          light(
+            verge + f * 1.93,
+            y(z) + 7,
+            Z,
+            0.32,
+            14,
+            0.48,
+            p % 30 ? 0xff3eaa : 0x59efff,
+          );
+          if (!cover) light(verge, Y + 3, Z, 0.28, 6, 0.28, 0xffbc4c);
+        }
+      } else if (k === "coastal" || k === "old") {
+        box(0x367a87, verge + f * 30, Y - 2, Z, 60, 0.4, 5.5);
+        for (let n = 1; n < 4; n++)
+          box(
+            0x87b4b7,
+            verge + f * n * 6,
+            Y - 1.78,
+            Z + sin(s * n),
+            3,
+            0.04,
+            0.22,
+          );
+        if (s % 20 === 0)
+          part(stone, 0x585c59, verge + f * 9, Y - 2, Z, 4, 3 + sin(s), 4);
+        if (s % 40 === 0) {
+          part(pole, 0x445868, verge, Y + 2.7, Z, 0.12, 5.4, 0.12);
+          light(verge, Y + 5.4, Z, 0.5, 0.44, 0.51, 0xffe195);
+        }
+      } else if (k === "fire" || k === "timber") {
+        plant(fir, verge + f * 4, Y - 0.4, Z, 17 + 5 * sin(s), 8);
+        if (s % 20 === 0)
+          for (let n = 0; n < 3; n++)
+            part(
+              pole,
+              0x996441,
+              verge,
+              Y + 0.4 + 0.7 * n,
+              Z,
+              0.38,
+              7,
+              0.38,
+              0,
+              0,
+              PI / 2,
+            );
+      } else if (k === "lake") {
+        box(0xbfa787, verge + f * 23, Y - 0.45, Z, 48, 0.38, 5.3);
+        if (s % 35 === 0) {
+          box(0x574636, verge, Y + 2, Z, 0.13, 4, 0.13);
+          box(0xff703b, verge + f * 0.81, Y + 3.7, Z, 1.6, 0.49, 0.12);
+        }
+      } else {
+        const h = k === "bore" ? 15 : k === "ravine" ? 10 : 3;
+        part(
+          stone,
+          k === "ravine" ? 0x665445 : 0xa56644,
+          verge + f * 6,
+          Y - 1,
+          Z,
+          5,
+          h + 2 * sin(s),
+          5,
+        );
+        if (k === "bore" && cover) part(stone, 0x7b5444, X, Y + 13, Z, 8, 6, 7);
+        if (s % 20 === 0) plant(brush, verge, Y, Z, 2, 2.3);
+      }
+    }
+  }
 }
 
 function chunk(start) {
@@ -1136,6 +1460,8 @@ function chunk(start) {
         sign(s, d, 5, 5, 2, "↑  101  NORTH");
       }
     }
+    reserveForks();
+    forkRoad(start, plant);
   });
   scene.add(root);
   const asphalt = pavement(R, start);
@@ -1199,6 +1525,7 @@ function buildDetails() {
               [6540, "CRAZY HORSE MEMORIAL"],
             ]
           : landmarks) {
+      if (R.forkAt(s)?.side === 1) continue;
       const d = width(s) + 10;
       box(ink, x(s) + d, y(s) + 4, -s, 0.6, 8, 0.6);
       sign(
@@ -1252,31 +1579,6 @@ function buildDetails() {
         Y = y(s);
       if (k === "rock") part(rock, 0x503a43, X, Y + 0.7, -s, 1.3, 1, 1);
       else if (k === "water") box(0x559ebb, X, Y + 0.04, -s, 4, 0.04, 9);
-    }
-    for (const [a, b, f] of R.cuts) {
-      if (R.pnwTrack) {
-        sign(
-          a,
-          f * (width(a) + 2),
-          2,
-          3,
-          0.88,
-          f > 0 ? "FIRE ROAD" : "OLD HIGHWAY",
-          "#583a28",
-        );
-        continue;
-      }
-      sign(a, f * (width(a) + 2), 3, 4, 1.3, "CUT  ↑", "#ebaf20", "#211732");
-      for (let s = a; s < b; s += 5)
-        box(
-          0xeeb34c,
-          x(s) + f * (width(s) + 1.75),
-          y(s) + 0.018,
-          -s,
-          3.4,
-          0.04,
-          4,
-        );
     }
     if (canyon || vegas || R.pnwTrack) return;
     for (let j = 0; j < 6; j++)
@@ -1428,15 +1730,19 @@ export function render(g, view, look, intro, ghost) {
       R.contact(ghost, ghost, car),
     );
   if (phantom.visible) {
-    phantom.position.set(x(ghost.s) + ghost.d, y(ghost.s) + ghost.h, -ghost.s);
+    phantom.position.set(
+      x(ghost.s) + ghost.d,
+      R.roadY(ghost) + ghost.h,
+      -ghost.s,
+    );
     phantom.rotation.y = -yaw(ghost.s);
     wrap(phantom);
   }
   const s = g.s,
     D = g.d,
     X = x(s) + D,
-    Y = y(s),
-    a = yaw(s),
+    Y = R.roadY(g),
+    a = R.roadYaw(g),
     o = g.opts;
   const climate = R.seeded || canyon ? R.weather(g) : {};
   const phase = R.pnwTrack
@@ -1450,7 +1756,7 @@ export function render(g, view, look, intro, ghost) {
           ? 1
           : clamp((s - 3900) / 1400, 0, 1)
         : clamp((s - 1800) / 9800, 0, 0.6);
-  const tunnel = R.tunnelAt(s),
+  const tunnel = R.tunnelAt(s) || !!(g.route && R.branch(g.route, s).covered),
     fog = s > 9140 && s < 9380;
   scene.fog.color.set(
     tunnel ? 0x292434 : climate.dust ? 0xcd8650 : fog ? 0xc2bcd2 : 0xf9b984,
@@ -1492,6 +1798,10 @@ export function render(g, view, look, intro, ghost) {
   }
   sun.intensity = tunnel ? 0.35 : 2.25 - phase * 1.97;
   fill.intensity = tunnel ? 0.88 : 1.39 - phase * (o.bright ? 0.29 : 0.95);
+  if (g.route && tunnel) {
+    fill.intensity = 1.72;
+    sun.intensity = 0.88;
+  }
   if (R.pnwTrack && tunnel && o.softTunnel !== false) {
     const [a, b] = R.tunnels.find(([a, b]) => s >= a && s < b);
     const fade = Math.min(1, (s - a) / 30, (b - s) / 30);
@@ -1618,10 +1928,10 @@ export function render(g, view, look, intro, ghost) {
       abs((x(z) + car.d - X) * cos(a) + behind * sin(a)) < 1.7;
     obj.visible = !obstructs;
     obj.scale.z = car.limo ? 1.24 : 1;
-    obj.position.set(x(z) + car.d, y(z), -z);
+    obj.position.set(x(z) + car.d, R.roadY(car), -z);
     obj.rotation.set(
-      atan((y(z + 4) - y(z)) / 4),
-      -yaw(z) + (car.fixed ? car.parkAngle : car.v < 0 ? PI : 0),
+      atan((R.roadY(car, z + 4) - R.roadY(car)) / 4),
+      -R.roadYaw(car) + (car.fixed ? car.parkAngle : car.v < 0 ? PI : 0),
       0,
       "YXZ",
     );
@@ -1650,7 +1960,7 @@ export function render(g, view, look, intro, ghost) {
   player.rotation.set(
     g.flight && !o.motion
       ? g.pitch
-      : atan((y(s + 4) - Y) / 4) + (g.mini ? 0.19 : 0),
+      : atan((R.roadY(g, s + 4) - Y) / 4) + (g.mini ? 0.19 : 0),
     -a - R.bodyAngle(g, spin),
     g.effect === "flip" ? spin * 4.19 * g.damageSide : o.motion ? 0 : g.bank,
     "YXZ",
@@ -1668,7 +1978,7 @@ export function render(g, view, look, intro, ghost) {
     ? 1.5
     : view === 2
       ? 1.36
-      : view === 1 && !tunnel
+      : view === 1 && !tunnel && !g.route
         ? 6.1
         : 2.54;
   const dir = look ? -1 : 1;
@@ -1685,8 +1995,15 @@ export function render(g, view, look, intro, ghost) {
     -s + dist * cos(a) + intro * 8,
   );
   cam.lookAt(
-    x(far) + D * 0.82,
-    Y + height + (y(far) - Y) * 0.86 - (view === 1 ? 8 : view === 2 ? 2 : 3.9),
+    x(far) +
+      (g.route
+        ? R.branch(g.route, far).center +
+          (D - R.branch(g.route, s).center) * 0.82
+        : D * 0.82),
+    Y +
+      height +
+      (R.roadY(g, far) - Y) * 0.86 -
+      (view === 1 ? 8 : view === 2 ? 2 : 3.9),
     -far,
   );
   if (canyon && s > R.bridgeStart - 40) {

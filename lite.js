@@ -1,4 +1,4 @@
-import { roadsideParts } from "./roadside.js?v=rush43";
+import { roadsideParts } from "./roadside.js?v=rush44";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 
@@ -179,16 +179,16 @@ export function render(g, view, look, intro, ghost) {
   c.setTransform(innerHeight / 720, 0, 0, innerHeight / 720, 0, 0);
   const dir = look ? -1 : 1,
     s = g.s,
-    tunnel = R.tunnelAt(s),
+    tunnel = R.tunnelAt(s) || !!(g.route && R.branch(g.route, s).covered),
     sea = g.seg >= 6 && s < 11540;
-  const high = view === 1 && !look;
+  const high = view === 1 && !look && !g.route;
   const back = look || view === 2 ? 1 : high ? 12 : 7.16;
   const height = look || view === 2 ? 1.5 : high ? 5.9 : 2.75;
   const horizon = high ? 211 : 282,
     focal = min(680, W * 0.85);
-  const cameraY = y(s),
-    slope = (y(s + 15 * dir) - cameraY) / 15;
-  const heading = Math.tan(yaw(s));
+  const cameraY = R.roadY(g),
+    slope = (R.roadY(g, s + 15 * dir) - cameraY) / 15;
+  const heading = Math.tan(R.roadYaw(g));
   const bend = R.bridgeAngle(s);
   function project(z) {
     const distance = (z - s) * dir,
@@ -295,8 +295,6 @@ export function render(g, view, look, intro, ghost) {
       const river = j === 0 || j === 3 || j === 5 || (z >= 4730 && z <= 5010);
       strip(-380, 380, j === 5 ? "#15223c" : "#344e41");
       if (river) strip(-380, -w, "#27607a");
-      for (const [a, b, f] of cuts)
-        if (z > a && z < b) strip(f * w, f * (w + 5.6), "#83634d");
     }
     if (!(!canyon && z >= 7260 && z < 7295)) {
       strip(
@@ -326,11 +324,128 @@ export function render(g, view, look, intro, ghost) {
           strip(d - 0.065, d + 0.065, "#efe9db");
         }
     } else strip(-w - 3, w + 3, "#358dae");
+    const route = R.forkAt(z);
+    if (route) {
+      const a = R.branch(route, z),
+        b = R.branch(route, z + dir);
+      const cx = X + dir * a.center * k,
+        cy = Y - a.height * k;
+      const dx = A + dir * b.center * t,
+        dy = B - b.height * t;
+      function lane(l, r, h, color) {
+        poly(
+          color,
+          dx + l * t,
+          dy - h * t - 1,
+          dx + r * t,
+          dy - h * t - 1,
+          cx + r * k,
+          cy - h * k,
+          cx + l * k,
+          cy - h * k,
+        );
+      }
+      const h = a.half,
+        kind = route.kind,
+        garage = kind === "garage",
+        loose = route.traction < 0.9;
+      const paint = garage ? "#69f1ff" : "#fcd577";
+      lane(
+        -h,
+        h,
+        0,
+        loose
+          ? kind === "lake"
+            ? "#c39d6f"
+            : "#845e43"
+          : a.covered
+            ? "#2a2839"
+            : "#464953",
+      );
+      for (const side of [-1, 1]) {
+        if (side !== route.side * dir && abs(a.center) < w + h + 2.3) continue;
+        lane(side * (h - 0.16), side * h, 0.01, paint);
+        const top = a.covered ? 6 : 0.78;
+        poly(
+          a.covered ? "#474155" : "#796f64",
+          dx + side * b.half * t,
+          dy,
+          dx + side * b.half * t,
+          dy - t * top,
+          cx + side * h * k,
+          cy - k * top,
+          cx + side * h * k,
+          cy,
+        );
+        lane(
+          side * (h - 0.18),
+          side * h,
+          0.72,
+          garage ? "#ff63ac" : u % 12 < 5 ? paint : "#999788",
+        );
+        if (a.covered && u % 12 < 4)
+          lane(side * (h - 0.66), side * h, 5.5, paint);
+      }
+      if (a.obstacle) {
+        const edge = a.obstacle * dir;
+        lane(
+          edge * h,
+          edge * (h - a.inset),
+          1.2,
+          u % 4 < 2 ? "#ffbf49" : "#5a4733",
+        );
+      }
+      if (a.covered) lane(-h, h, 6, "#1f202d");
+      if (kind === "rail")
+        for (const d of [1, 2.4]) lane(h + d, h + d + 0.14, 0.19, "#553723");
+      if (u % 10 < 4) lane(-0.07, 0.07, 0.03, loose ? "#b89469" : "#dfdecd");
+      if (route.jump && z - route.start > 190 && z - route.start < 205)
+        lane(-h, h, 0.05, u % 5 < 2 ? paint : "#3a3240");
+      if (u % 24 === 0)
+        objects.push([
+          i,
+          () => {
+            const f = route.side * dir;
+            c.save();
+            c.translate(cx + f * k * (h + 2), cy);
+            c.scale(f * k, k);
+            if (kind === "fuel") {
+              rect("#c41424", 0, -5, 14, 1);
+              rect("#fef0c8", 1, -4, 1, 4);
+              rect("#c51839", 2, -2, 1, 2);
+            } else if (kind === "works") {
+              rect("#f1ad29", 1, -15, 0.85, 15);
+              rect("#ffac1f", -4, -15, 15, 0.7);
+            } else if (garage) {
+              rect("#251f3e", 1, -25, 14, 25);
+              rect("#ff449c", 1, -24, 0.4, 23);
+            } else if (kind === "fire" || kind === "timber") {
+              poly("#153d36", 0, -18, -2, 0, 7, 0);
+            } else if (
+              kind === "coastal" ||
+              kind === "old" ||
+              kind === "lake"
+            ) {
+              rect("#413932", 0, -3, 0.2, 3);
+              rect(paint, 0, -3, 0.68, 0.3);
+            } else
+              oval(
+                kind === "ravine" ? "#584d4e" : "#a0684a",
+                7,
+                0,
+                6,
+                kind === "bore" ? 13 : 5,
+              );
+            c.restore();
+          },
+        ]);
+    }
     if (u % 18 === 0)
       for (const f of [-1, 1])
         objects.push([
           i,
           () => {
+            if (route?.side === f * dir) return;
             const px = X + f * k * (w + 5);
             if (tunnel) {
               rect("#ffbf68", X + f * w * k, Y - 5 * k, k, k * 0.3);
@@ -491,7 +606,7 @@ export function render(g, view, look, intro, ghost) {
         ]);
     far = p;
   }
-  function add(z, d, fn) {
+  function add(z, d, fn, elevation = 0) {
     const i = (z - s) * dir;
     if (i < 0 || i > limit) return;
     const [X, Y, k] = project(z);
@@ -499,7 +614,7 @@ export function render(g, view, look, intro, ghost) {
       i,
       () => {
         c.save();
-        c.translate(X + d * k * dir, Y);
+        c.translate(X + d * k * dir, Y - elevation * k);
         c.scale(k, k);
         fn();
         c.restore();
@@ -529,13 +644,6 @@ export function render(g, view, look, intro, ghost) {
           c.font = "1px Bar";
           c.fillText("+50", -0.66, -2.25);
         });
-    for (const [a, b, f] of cuts)
-      add(a, f * (width(a) + 2), () => {
-        rect("#754625", -2, -3.6, 4, 1.2);
-        c.fillStyle = "white";
-        c.font = ".84px Bar";
-        c.fillText(f > 0 ? "FIRE ROAD" : "OLD HWY", -1.65, -2.7, 3.3);
-      });
     add(165, -38, () => oval("#514d44", 0, 0, 16, 33));
     add(4200, 19, () => {
       for (let i = 0; i < 14; i++)
@@ -551,7 +659,7 @@ export function render(g, view, look, intro, ghost) {
     });
   }
   for (const a of [...g.rivals, ...g.traffic, ...R.parking, R.patrol])
-    add(a.s, a.d, () => vehicle(a, g, look));
+    add(a.s, a.d, () => vehicle(a, g, look), R.roadY(a) - y(a.s));
   for (const a of g.debris)
     add(a.s, a.d, () =>
       a.type === "log"
@@ -569,10 +677,15 @@ export function render(g, view, look, intro, ghost) {
       for (const f of [-1, 1]) rect("#462d25", f * 0.57, -0.88, 0.15, 0.88);
     });
   if (ghost && !ghost.done && abs(ghost.s - s) > 7)
-    add(ghost.s, ghost.d, () => {
-      c.globalAlpha = 0.35;
-      vehicle(ghost, ghost, look);
-    });
+    add(
+      ghost.s,
+      ghost.d,
+      () => {
+        c.globalAlpha = 0.35;
+        vehicle(ghost, ghost, look);
+      },
+      R.roadY(ghost) - y(ghost.s),
+    );
   for (const p of R.props)
     if (!g.broken.has(p.id))
       add(p.s, p.d, () => {

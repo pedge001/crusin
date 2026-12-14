@@ -12,6 +12,14 @@ Use HTTPS on Railway or GitHub Pages, or localhost for development. The title sc
 
 Deploy the entire root together. When publishing changes to cached assets, bump the release identifier in `sw.js` and update its file list for new assets. Close all game tabs and relaunch to activate a waiting release. The worker never intercepts leaderboard requests.
 
+## Alternate routes • 4.4
+
+Each course has three hidden forks between checkpoints. Look for openings in the barriers and changes in the road surface. Rivals can use the same roads. See [the spoiler guide](ROUTES.md) for locations. The changed physics use new replay versions, so older ghosts will no longer load.
+
+## Driving feedback • 4.4
+
+Each car has a synthesized engine, with six simulated gears, throttle response, intake noise and tunnel echo. Engine volume adjusts its level within Effects. Set Controller vibration to zero to disable it. Supported controllers respond to shifts, slides, rough roads, boost, landings and impacts. Browser and hardware support varies.
+
 ## Handling and rivals • 4.3
 
 Steering builds and releases a little more gradually. Tap to adjust your line, then unwind the wheel as you exit a corner. Holding a sharp turn at speed scrubs off momentum, especially on slippery pavement. Listen for tire noise and watch for skid marks. Short taps and steering below half lock have no extra speed penalty.
@@ -24,7 +32,7 @@ The new physics change input replays. Older personal ghosts stay in storage and 
 
 Choose **Rainforest Run** in Track Select for a 6.95 km trip from Cannon Beach to Seattle. The clock starts at 30 seconds. Five checkpoints add 22 seconds each. Par is 2:15.8. Finish for bronze, place in the top five under 2:15 for silver, top three under 2:10 for gold, or first under 2:05 for author.
 
-* Find the three coffee cups along the right shoulder for 50 boost each. Small wooden signs mark two dirt shortcuts alongside the highway. Steer back onto the road before the guardrail returns.
+* Find the three coffee cups along the right shoulder for 50 boost each.
 * Watch for fog banks, logging trucks, elk, and slick pavement near the falls. The two tunnels on US 26 lead into Portland.
 * The Columbia lift bridge runs on a 24-second cycle with a five-second closure. Check the countdown from 400 m away. Cars that reach a closed gate wait until it opens.
 * Race options include an always-visible bridge clock before the crossing, lighter fog, reduced rain and spray, a wiper, and softened tunnel lighting.

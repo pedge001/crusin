@@ -1,5 +1,5 @@
-import { roadsideParts } from "./roadside.js?v=rush43";
-import * as T from "./engine.js?v=rush43";
+import { roadsideParts } from "./roadside.js?v=rush44";
+import * as T from "./engine.js?v=rush44";
 
 // Light-space depth from cars, scenery and alpha-tested tree silhouettes.
 // The road is on its own layer and only receives the projected shadow.
@@ -211,9 +211,13 @@ export function trails(scene, R, g, player) {
           b = g.s - 1.46;
         const [x, z] = R.world(a, prevD + f),
           [X, Z] = R.world(b, g.d + f);
-        const dy = R.y(b) - R.y(a),
+        const dy = R.roadY(g, b) - R.roadY(g, a),
           len = Math.hypot(X - x, Z - z);
-        dummy.position.set((x + X) / 2, R.y(a) + dy / 2 + 0.026, (z + Z) / 2);
+        dummy.position.set(
+          (x + X) / 2,
+          R.roadY(g, a) + dy / 2 + 0.026,
+          (z + Z) / 2,
+        );
         dummy.rotation.set(
           Math.atan2(dy, len),
           -Math.atan2(X - x, z - Z),

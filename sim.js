@@ -295,30 +295,161 @@ function makeTrack(id) {
       -bridgeStart + (u - bridgeRadius) * sin(a),
     ];
   }
-  const cuts = pnw
-    ? [
-        [1250, 1610, 1],
-        [3490, 3840, -1],
-      ]
-    : vegas
-      ? [
-          [638, 772, 1],
-          [2460, 2670, -1],
-          [4290, 4490, 1],
-        ]
-      : canyon
-        ? [
-            [3290, 3360, 1],
-            [1440, 1590, 1],
-            [2360, 2560, -1],
-            [5650, 5770, 1],
-          ]
-        : [
-            [2370, 2590, 1],
-            [5120, 5530, -1],
-            [6550, 6800, 1],
-            [8610, 8900, -1],
-          ];
+  // Course station s remains common to both roads for timing, ranking and
+  // checkpoints. The fork has its own driving distance and cross section.
+  // Start, end, side, scenery, name, metres saved, half width, grip, elevation.
+  const routes = {
+    coast: [
+      [1210, 1900, 1, "works", "Construction bypass", 220, 3.8, 0.93, 2],
+      [5000, 5540, -1, "ravine", "Canyon access road", 195, 3.45, 0.84, 4],
+      [8470, 9220, -1, "coastal", "Coastal service road", 240, 4, 0.94, 1.2],
+    ],
+    canyon: [
+      [510, 1240, 1, "dirt", "Desert dirt road", 235, 4.1, 0.76, 1.4],
+      [1550, 2280, -1, "bore", "Mountain tunnel", 245, 3.25, 0.96, 0],
+      [4220, 5050, 1, "rail", "Railway access road", 275, 3.65, 0.83, 2],
+    ],
+    vegas: [
+      [2410, 3140, -1, "lake", "Mojave dry lake", 230, 4.4, 0.73, 0.4],
+      [4880, 5500, 1, "fuel", "Service station bypass", 205, 3.7, 0.92, 0.5],
+      [6020, 6750, -1, "garage", "Casino alley", 215, 3.55, 0.92, -7.5],
+    ],
+    pnw: [
+      [1160, 1610, 1, "fire", "Forest fire road", 155, 3.75, 0.76, 1.4],
+      [3480, 3970, -1, "old", "Old highway", 165, 3.6, 0.88, 2.1],
+      [5110, 5560, -1, "timber", "Timber trail", 158, 3.8, 0.8, 1.5],
+    ],
+  }[id].map(
+    ([start, end, side, kind, name, saved, half, traction, rise], index) => {
+      if (gates.some((z) => z >= start && z <= end))
+        throw Error("Fork spans checkpoint");
+      return {
+        start,
+        end,
+        side,
+        kind,
+        name,
+        saved,
+        half,
+        traction,
+        rise,
+        index,
+        gate: gates.findIndex((z) => z > end),
+        jump: ["works", "dirt", "lake", "timber"].includes(kind),
+        length: end - start - saved,
+      };
+    },
+  );
+  const cuts = routes.map((r) => [r.start, r.end, r.side]);
+  const smooth = (u) => u * u * (3 - 2 * u);
+  function forkAt(s) {
+    return routes.find((r) => s >= r.start && s < r.end);
+  }
+  function branch(r, s) {
+    const a = s - r.start,
+      b = r.end - s;
+    const out = smooth(hill(a, 58, 176)),
+      back = smooth(hill(b, 0, 152));
+    const span = out * back,
+      u = hill(s, r.start, r.end);
+    const wave = sin(u * Math.PI * 4 + r.index) * 2.9;
+    const center =
+      r.side *
+      (width(s) - 1.85 + 4.05 * smooth(hill(b, 0, 76)) + (13 + wave) * span);
+    const height = r.rise * span;
+    const covered =
+      (r.kind === "garage" || r.kind === "bore") && a >= 180 && b > 155;
+    const half = r.half - 0.58 * span * max(0, sin(u * 17));
+    // Alternating abutments narrow one side at a time. The clear strip
+    // and its center are shared by steering, rivals and both renderers.
+    const obstacle =
+      a > 235 && b > 158 && a % 105 < 14 ? (floor(a / 105) % 2 ? 1 : -1) : 0;
+    const inset = obstacle ? 1.05 : 0;
+    return { center, half, height, covered, obstacle, inset };
+  }
+  function bounds(lane) {
+    return {
+      mid: lane.center - (lane.obstacle * lane.inset) / 2,
+      clear: lane.half - lane.inset / 2 - 1.1,
+    };
+  }
+  function roadY(car, z = car.s) {
+    return y(z) + (car.route ? branch(car.route, z).height : 0);
+  }
+  function roadYaw(car, z = car.s) {
+    const r = car.route;
+    return r
+      ? Math.atan(
+          (x(z + 2) -
+            x(z - 2) +
+            branch(r, z + 2).center -
+            branch(r, z - 2).center) /
+            4,
+        )
+      : yaw(z);
+  }
+  function enterFork(a, r) {
+    a.route = r;
+    a.usedRoute = r.index;
+  }
+  function advance(g, a, dt, crash) {
+    const r = a.route,
+      old = a.s;
+    if (!r) {
+      a.s += a.v * dt;
+      return;
+    }
+    // Map distance driven on the shorter link to race progress. The
+    // common merge is at normal speed. No position jump or timer credit.
+    const remaining = r.end - old;
+    const ratio = remaining > 75 ? (r.end - r.start - 75) / (r.length - 75) : 1;
+    const rate = pnw && g.modifier === 5 ? 1.05 : 1;
+    a.s += dt * a.v * ratio * rate;
+    const prev = branch(r, old),
+      lane = branch(r, a.s);
+    a.d += lane.center - prev.center;
+    const { mid, clear: bound } = bounds(lane);
+    const delta = a.d - mid;
+    if (abs(delta) > bound) {
+      const f = Math.sign(delta);
+      if (a === g && !g.immune) {
+        crash("scrape", -f);
+        a.v *= 0.88;
+        a.turn *= 0.32;
+      }
+      a.d = mid + f * (bound - 0.12);
+      a.push = -f * 2;
+    }
+    if (a.s > r.end - 75)
+      a.d =
+        lane.center +
+        (a.d - lane.center) * max(0, (r.end - a.s) / max(0.001, remaining));
+    if (a.s >= r.end) {
+      a.route = null;
+      a.line = a.d;
+    }
+  }
+  function routeDriver(g, r) {
+    return pnw
+      ? g.nw.split[r.index]
+      : (g.seed + 3 * r.index + (hard ? 2 : 1)) % 9;
+  }
+  function rivalFork(g, a, field) {
+    if (a.route) return a.route;
+    const r = routes.find((r) => a.s >= r.start - 200 && a.s < r.start + 55);
+    if (!r || a.usedRoute === r.index) return;
+    if (a.i !== routeDriver(g, r)) return;
+    // Wait for faster cars in the merging lane. A blocked driver can
+    // miss the opening and continue on the highway.
+    for (const b of field) {
+      if (b === a || b.route || r.side * (b.d - a.d) < 0) continue;
+      const gap = b.s - a.s,
+        future = gap + (b.v - a.v) * 0.65;
+      if (min(gap, future) < 8 && max(gap, future) > -7) return;
+    }
+    if (a.s >= r.start && a.d * r.side >= width(a.s) + 0.65) enterFork(a, r);
+    return r;
+  }
   const jumps = pnw
     ? [565, 3050, 6720]
     : vegas
@@ -1151,7 +1282,10 @@ function makeTrack(id) {
     const player = a === g || b === g;
     const other = a === g ? b : a;
     if (player && g.h > (other.truck ? 3.1 : other.van ? 2.22 : 1.7)) return;
-    const heading = yaw((a.s + b.s) * 0.5);
+    const heading =
+      a.route && a.route === b.route
+        ? roadYaw(a, (a.s + b.s) * 0.5)
+        : yaw((a.s + b.s) * 0.5);
     const c = cos(heading),
       sn = sin(heading);
     const dx = x(b.s) + b.d - x(a.s) - a.d;
@@ -1163,7 +1297,7 @@ function makeTrack(id) {
       forward = 0;
     for (const car of [a, b]) {
       const angle =
-        yaw(car.s) -
+        roadYaw(car) -
         heading +
         (car === g ? bodyAngle(g) : -(car.parkAngle || 0));
       const u = abs(cos(angle)),
@@ -1212,7 +1346,11 @@ function makeTrack(id) {
     let outside = side * x(center) + (hills ? 47 : 116);
     for (let d = -along; d <= along; d += 2) {
       const z = center + d;
-      outside = max(outside, side * x(z) + width(z) + 6 + across);
+      const fork = forkAt(z);
+      outside = max(
+        outside,
+        side * x(z) + width(z) + 6 + across + (fork?.side === side ? 23 : 0),
+      );
     }
     return { cx: side * outside, radius, depth, angle, hills };
   }
@@ -1234,15 +1372,16 @@ function makeTrack(id) {
                 ? 1550
                 : 1430;
   }
+  function room(car, side) {
+    if (!car.route) return width(car.s) + 1.35 - side * car.d;
+    const { mid, clear } = bounds(branch(car.route, car.s));
+    return max(0, clear - side * (car.d - mid));
+  }
   function separate(g, crash) {
     const cars = [g, ...g.traffic, ...g.rivals];
     for (const a of cars) {
-      const shortcut =
-        pnw && cuts.some(([l, r, f]) => a.s >= l && a.s < r && a.d * f > 0);
-      const limit =
-        width(a.s) +
-        (shortcut ? 5 : 0) +
-        (a === g ? 2.4 : a.v < 0 ? 2.2 : 1.35);
+      if (a.route) continue;
+      const limit = width(a.s) + (a === g ? 2.4 : a.v < 0 ? 2.2 : 1.35);
       a.d = clamp(a.d, -limit, limit);
     }
     if (cars.some((a) => abs(a.s - patrol.s) < 8)) cars.push(patrol);
@@ -1319,8 +1458,13 @@ function makeTrack(id) {
           if (lateral) {
             const sign = across < 0 ? -1 : 1;
             const distance = (side + 0.016) * sign;
-            const roomA = width(a.s) + 1.35 + sign * a.d;
-            const roomB = width(b.s) + 1.35 - sign * b.d;
+            const roomA = room(a, -sign),
+              roomB = room(b, sign);
+            if ((a.route || b.route) && roomA + roomB < abs(distance)) {
+              rear.s -= end + 0.02;
+              rear.v = min(rear.v, front.v);
+              continue;
+            }
             const share = a.fixed
               ? 0
               : b.fixed
@@ -1398,7 +1542,9 @@ function makeTrack(id) {
     g.impact = max(0, g.impact - dt * 1.95);
     g.compression = max(0, g.compression - dt * 3.6);
     if (g.spin > 0 && g.spin <= dt && g.effect === "flip") {
-      g.d = clamp(g.d, -width(g.s) + 1, width(g.s) - 1);
+      g.d = g.route
+        ? branch(g.route, g.s).center
+        : clamp(g.d, -width(g.s) + 1, width(g.s) - 1);
       g.turn = 0;
       g.push = 0;
       g.v = max(g.v, 13);
@@ -1421,7 +1567,7 @@ function makeTrack(id) {
     }
     g.prev = bits;
     const climate = hard ? weather(g) : null;
-    const grade = hard ? (y(g.s + 8) - y(g.s)) / 8 : 0;
+    const grade = hard || g.route ? (roadY(g, g.s + 8) - roadY(g)) / 8 : 0;
     const grip =
       pnw || vegas
         ? climate.grip
@@ -1432,10 +1578,23 @@ function makeTrack(id) {
             : 1;
     const w = width(g.s),
       edge = abs(g.d) - w;
-    const cut = cuts.find(
-      ([a, b, f]) =>
-        g.s > a && g.s < b && g.d * f > w - 0.6 && (!pnw || g.d * f < w + 5.6),
-    );
+    const entry = forkAt(g.s);
+    if (
+      !g.route &&
+      entry &&
+      g.gate === entry.gate &&
+      g.usedRoute !== entry.index &&
+      g.s < entry.start + 58 &&
+      g.d * entry.side >= w + 0.65 &&
+      !g.spin &&
+      !g.flight
+    ) {
+      enterFork(g, entry);
+      emit(entry.name);
+    }
+    const cut = g.route;
+    const lane = cut && branch(cut, g.s);
+    if (pnw) g.nw.route = cut?.side || 0;
     g.off = edge > 0 && !cut;
     g.slide = !!(
       (bits & 4 || brake) &&
@@ -1444,11 +1603,6 @@ function makeTrack(id) {
       !g.spin &&
       !g.flight
     );
-    if (pnw && cut && !g.nw.route) {
-      g.nw.route = cut[2];
-      emit(cut[2] > 0 ? "Forest fire road" : "Old highway");
-    }
-    if (pnw && !cut) g.nw.route = 0;
     if (g.slide) {
       g.boost += dt * 14;
       g.drift += dt * g.v;
@@ -1459,7 +1613,8 @@ function makeTrack(id) {
       if (g.boost <= 0) g.lock = 1.5;
     }
     const spiral = canyon && g.s >= bridgeStart && g.s < bridgeEnd;
-    const curve = (yaw(g.s + 12) - yaw(g.s)) / 12 + (spiral ? 0.011 : 0);
+    const curve =
+      (roadYaw(g, g.s + 12) - roadYaw(g)) / 12 + (spiral ? 0.011 : 0);
     const assist =
       opts.assist === "strong" ? 0.4 : opts.assist === "off" ? 1 : 0.77;
     // Ease into steering and let it unwind a little longer on release.
@@ -1505,7 +1660,7 @@ function makeTrack(id) {
       if (g.nitro || g.mini) acc += 16;
       if (g.slide) acc -= 3;
       acc -= g.scrub;
-      if (pnw && cut && edge > 4.1) acc -= 18;
+      if (cut) acc -= (1 - cut.traction) * 7;
       if (g.off) acc -= g.v * 0.16 + 1;
       if (opts.brake && g.s > 11285 && g.s < 11480 && g.v > 42) acc = -20;
       g.v = clamp(
@@ -1538,7 +1693,7 @@ function makeTrack(id) {
       const pull =
         steer || opts.assist === "off"
           ? 0
-          : (round(g.d / 3.7) * 3.7 - g.d) *
+          : ((cut ? lane.center : round(g.d / 3.7) * 3.7) - g.d) *
             (opts.assist === "strong" ? 2 : 0.55);
       g.d +=
         dt *
@@ -1547,14 +1702,12 @@ function makeTrack(id) {
           spec.handling *
           (g.slide ? 12 : 9.3) *
           (g.off ? 0.7 : 1) *
-          grip +
+          grip *
+          (cut ? cut.traction : 1) +
           pull -
           curve * g.v * g.v * 0.32 * assist * (g.slide ? 0.36 : 1));
     }
-    g.s +=
-      dt *
-      g.v *
-      (cut && !g.flight ? (pnw ? (g.modifier === 5 ? 1.45 : 1.29) : 1.29) : 1);
+    advance(g, g, dt, crash);
     function crash(
       type,
       f,
@@ -1609,7 +1762,11 @@ function makeTrack(id) {
       g.d = side * (w + 0.95);
       g.push = -side * 4;
     }
-    if (rockFace(g.s, side) && abs(g.d) > width(g.s) + rockOffset - 1.15) {
+    if (
+      !cut &&
+      rockFace(g.s, side) &&
+      abs(g.d) > width(g.s) + rockOffset - 1.15
+    ) {
       // Keep the rock solid even during damage immunity and summit jumps.
       g.d = side * (width(g.s) + rockOffset - 1.15);
       const speed = g.v;
@@ -1625,10 +1782,14 @@ function makeTrack(id) {
       g.d = Math.sign(g.d) * (w + 0.55);
     }
     // Ballistic motion in world height, with the moving road as the landing surface.
-    const slope = slopeAt(g.s);
+    const slope = cut
+      ? (roadY(g, g.s + 2) - roadY(g, g.s - 2)) / 4
+      : slopeAt(g.s);
     if (!g.flight && (!g.spin || (!hard && old < 7260 && g.s >= 7260))) {
-      const lip = jumps.find((z) => old < z && g.s >= z);
-      const rise = (y(old) - y(old - 5)) / 5;
+      const lip = cut
+        ? cut.jump && old < cut.start + 205 && g.s >= cut.start + 205
+        : jumps.find((z) => old < z && g.s >= z);
+      const rise = (roadY(g, old) - roadY(g, old - 5)) / 5;
       const crest = (rise - slope) * g.v;
       if (lip === 7260 && g.v < 40) {
         crash("flip", 0);
@@ -1642,7 +1803,10 @@ function makeTrack(id) {
         g.vertical =
           lip === 7260
             ? g.v * 0.148
-            : max(g.v * rise, g.v * slopeAt(g.s + 4) + g.v * 0.092);
+            : max(
+                g.v * rise,
+                g.v * (cut ? slope : slopeAt(g.s + 4)) + g.v * 0.092,
+              );
         g.airDrift = g.turn * 4.6;
         g.bank = g.turn * 0.12;
         emit("Air time!");
@@ -1650,7 +1814,7 @@ function makeTrack(id) {
     }
     if (g.flight) {
       g.air += dt;
-      g.h += y(old) - y(g.s) + g.vertical * dt - 4.905 * dt * dt;
+      g.h += roadY(g, old) - roadY(g) + g.vertical * dt - 4.905 * dt * dt;
       g.vertical -= 9.81 * dt;
       g.pitch = clamp(Math.atan2(g.vertical, max(15, g.v)), -0.27, 0.27);
       if (g.h <= 0 || g.flight > 165) {
@@ -1660,7 +1824,9 @@ function makeTrack(id) {
           !rollover &&
           !g.spin &&
           abs(g.bank) < 0.225 &&
-          abs(g.d) < width(g.s) - 0.25 &&
+          (cut
+            ? abs(g.d - branch(cut, g.s).center) < lane.half - 1.2
+            : abs(g.d) < width(g.s) - 0.25) &&
           impact < 12.5;
         g.flight = 0;
         g.h = 0;
@@ -1945,28 +2111,27 @@ function makeTrack(id) {
         65 * (hard ? 1.05 : 1.08),
       );
 
-      const branch =
-        pnw &&
-        cuts.find(([l, r], i) => g.nw.split[i] === a.i && a.s > l && a.s < r);
-      const target = branch ? branch[2] * (width(a.s) + 2.3) : a.line;
+      const fork = rivalFork(g, a, field);
+      const target = a.route
+        ? bounds(branch(a.route, a.s + 13)).mid
+        : fork
+          ? fork.side * (width(a.s) + (a.s < fork.start ? -0.55 : 1.8))
+          : clamp(a.line, 1 - width(a.s), width(a.s) - 1);
       const step =
-        (2.7 +
-          (a.move === "apex" && !branch ? 0 : (0.9 + 2 * p.attack) * blend)) *
+        (fork
+          ? 5.6
+          : 2.7 + (a.move === "apex" ? 0 : 0.9 + 2 * p.attack) * blend) *
         dt *
         min(1, a.v / 12);
-      a.d += clamp(
-        (branch ? target : clamp(target, 1 - width(a.s), width(a.s) - 1)) - a.d,
-        -step,
-        step,
-      );
-      a.s += a.v * dt * (branch && abs(a.d) > width(a.s) ? 1.23 : 1);
+      a.d += clamp(target - a.d, -step, step);
+      advance(g, a, dt);
     }
     if (pnw) liftQueue(g, field);
     if (gas && !g.wait && !brake && !g.spin && !g.flight && g.s - old < 0.055)
       g.stuck++;
     else g.stuck = 0;
     if (g.stuck >= 75) {
-      g.d = 0;
+      g.d = g.route ? branch(g.route, g.s).center : 0;
       g.v = 12;
       g.turn = 0;
       g.stuck = 0;
@@ -1975,6 +2140,11 @@ function makeTrack(id) {
       emit("Recovered");
     }
     separate(g, crash);
+    for (const a of field)
+      if (a.route) {
+        const { mid, clear } = bounds(branch(a.route, a.s));
+        a.d = clamp(a.d, mid - clear, mid + clear);
+      }
     for (const a of g.rivals) if (a.s >= total && !a.finish) a.finish = g.t;
     for (const a of [...g.traffic, ...g.rivals]) {
       const delta = a.s - g.s,
@@ -2022,7 +2192,7 @@ function makeTrack(id) {
     rockOffset,
     mountain,
     props,
-    version: pnw ? 2 : hard ? 5 : 7,
+    version: pnw ? 3 : hard ? 6 : 8,
     create,
     total,
     canyonTrack: canyon,
@@ -2045,6 +2215,13 @@ function makeTrack(id) {
     yaw,
     width,
     lanes,
+    routes,
+    routeDriver,
+    branch,
+    bounds,
+    forkAt,
+    roadY,
+    roadYaw,
     cuts,
     jumps,
     obstacles,

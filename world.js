@@ -1,5 +1,5 @@
-import { shadows, shadowPass, present } from "./effects.js?v=rush43";
-import * as T from "./engine.js?v=rush43";
+import { shadows, shadowPass, present } from "./effects.js?v=rush44";
+import * as T from "./engine.js?v=rush44";
 const load = new T.TextureLoader();
 export const photos = Object.fromEntries(
   [
@@ -12,7 +12,7 @@ export const photos = Object.fromEntries(
     "finish",
     "memorial",
     "hero",
-  ].map((id) => [id, load.load(id + ".webp?v=rush43")]),
+  ].map((id) => [id, load.load(id + ".webp?v=rush44")]),
 );
 // Independent channels for aggregate, ripples and surface roughness.
 const tile = document.createElement("canvas");
@@ -261,6 +261,7 @@ export function drawWorld(gl, scene, cam, R, g, scale) {
   shadowPass(gl, scene, R, g, scale, U.darkness.value);
   cam.layers.enable(1);
   if (
+    !g.route &&
     U.wet.value > 0.1 &&
     scale > 0.6 &&
     !(R.canyonTrack && s > 6570 && s < 6960)
