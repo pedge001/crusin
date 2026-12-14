@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const R = require("../sim").canyon;
-const opts = { track: "canyon", version: 1, daily: 0, assist: "light" };
+const opts = { track: "canyon", version: R.version, daily: 0, assist: "light" };
 const run = R.create(opts),
   log = [],
   segments = new Set();

@@ -4,6 +4,8 @@ const http = require("node:http"),
   crypto = require("node:crypto");
 const Rush = require("./sim");
 const types = {
+  png: "image/png",
+  webmanifest: "application/manifest+json",
   html: "text/html",
   js: "text/javascript",
   css: "text/css",
@@ -128,12 +130,13 @@ http
     }
     const name = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     if (
-      !/^[\w-]+\.(html|js|css|woff2|webp|txt)$/.test(name) ||
+      !/^[\w-]+\.(html|js|css|woff2|webp|txt|png|webmanifest)$/.test(name) ||
       name === "server.js"
     )
       return res.writeHead(404).end();
     fs.readFile(path.join(__dirname, name), (err, data) => {
       if (err) return res.writeHead(404).end();
+      res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Content-Type", types[name.split(".")[1]]);
       res.end(data);
     });

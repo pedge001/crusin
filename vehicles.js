@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=summit1";
+import * as T from "./engine.js?v=rush30";
 const { sin, cos, PI, abs, pow } = Math;
 const paint = -1,
   glass = -2,
@@ -37,11 +37,13 @@ function enamel(c) {
       bodyColor: { value: new T.Color(c) },
       stopping: { value: 0 },
       wheel: { value: 0 },
+      spring: { value: new T.Vector3() },
+      steer: { value: 0 },
     },
     vertexShader: `
  attribute vec4 finish;
  attribute float axle;
- uniform float wheel;
+ uniform vec3 spring;uniform float wheel,steer;
  varying vec4 kind;
  varying vec3 N,eye,local;
  void main(){
@@ -51,6 +53,14 @@ function enamel(c) {
  mat2 rotation=mat2(cos(wheel),-sin(wheel),sin(wheel),cos(wheel));
  p.yz=rotation*(p.yz-hub)+hub;
  n.yz=rotation*n.yz;
+ if(axle<0.){
+ vec2 pivot=vec2(sign(p.x)*.96,axle);
+ mat2 turn=mat2(cos(steer),sin(steer),-sin(steer),cos(steer));
+ p.xz=turn*(p.xz-pivot)+pivot;n.xz=turn*n.xz;
+ }
+ }else{
+ p.y+=spring.x+p.x*spring.z-p.z*spring.y;
+ n.x-=spring.z*n.y;n.z+=spring.y*n.y;
  }
  vec4 world=modelMatrix*vec4(p,1.);
  N=normalize(mat3(modelMatrix)*n);
@@ -99,7 +109,11 @@ function enamel(c) {
  if(k==1.){
  float crease=smoothstep(.55,.69,local.y)-smoothstep(.7,.76,local.y);
  float occ=smoothstep(.04,.97,local.y);
- rgb=bodyColor*(light*light*tint*.86+.011+.058*crease)*(.43+.57*occ)+shine*(.75+.67*edge);
+ float flake=fract(sin(dot(floor(local.xy*570.),vec2(12.9898,78.233)))*43758.54);
+ float rolloff=.57+.43*smoothstep(.38,.84,local.y);
+ rgb=bodyColor*(light*light*tint*.83+.009+.058*crease)*(.43+.57*occ)*rolloff+shine*(.84+.77*edge);
+ rgb+=vec3(.11,.062,.036)*pow(flake,6.)*max(0.,key)*occ;
+ rgb+=bodyColor*env*env*.65;
  rgb*=1.-.38*exp(-abs(local.y-.9)*38.)*smoothstep(1.9,2.24,local.z);
  }
  if(k==2.){
@@ -107,7 +121,7 @@ function enamel(c) {
  float streak=local.x+.92*local.y+.13*r.x;
  float flash=smoothstep(.51,.52,streak)*(1.-smoothstep(.53,.54,streak))+.58*smoothstep(.56,.57,streak)*(1.-smoothstep(.76,.77,streak));
  rgb=mix(vec3(.004,.005,.009),vec3(.014,.017,.022),height)+env*(.21+fresnel*.55)+shine*.3+flash*vec3(.011,.014,.019);
- rgb*=1.-.13*step(.92,fract(local.y*29.))*smoothstep(1.,1.22,local.z);
+ rgb*=1.-.22*step(.9,fract(local.y*26.))*smoothstep(1.,1.22,local.z);
  rgb*=1.-.46*inside;
  }
  if(k==3.)rgb=mix(vec3(.63,.003,.009),vec3(1.,.095,.022),stopping);
@@ -174,7 +188,7 @@ function build(type, variant, low) {
   function loft(m, rows) {
     const verts = [],
       idx = [],
-      count = low ? 16 : hero ? 48 : 28;
+      count = low ? 16 : hero ? 84 : 36;
     for (const [h, w, a, b, e = 0.46] of rows) {
       const curve = (u) => Math.sign(u) * pow(abs(u) < 1e-7 ? 0 : abs(u), e);
       for (let j = 0; j < count; j++) {
@@ -210,7 +224,9 @@ function build(type, variant, low) {
     [0.19, 0.9, -2.19, back - 0.08],
     [0.25, 0.964, -2.25, back - 0.025],
     [0.39, 0.975, -2.28, back + 0.01],
-    [0.5, 0.963, -2.25, back],
+    [0.468, 0.969, -2.27, back + 0.006],
+    [0.51, 0.958, -2.25, back - 0.005],
+    [0.566, 0.96, -2.24, back - 0.021],
     [0.69, 0.987, -2.23, back - 0.032],
     [0.8, 0.99, -2.16, back - 0.016],
     [0.88, 0.963, -1.94, back - 0.02],
@@ -353,11 +369,16 @@ function build(type, variant, low) {
         block(chrome, f * 0.976, 0.82, z, 0.035, 0.025, 0.149);
     }
     for (let z of [-1.425, rearAxle]) {
+      axle = z;
       disc(black, f * 0.98, 0.35, z, 0.378, 0.055, true);
       disc(tire, f * 0.933, 0.35, z, 0.35, 0.205, true);
       disc(0x474353, f * 1.04, 0.35, z, 0.259, 0.018, true);
-      if (low) continue;
+      if (low) {
+        axle = 0;
+        continue;
+      }
       disc(black, f * 1.052, 0.35, z, 0.228, 0.014, true);
+      axle = 0;
       const arc = [];
       for (let i = 0; i <= 12; i++)
         arc.push([
@@ -377,8 +398,8 @@ function build(type, variant, low) {
           chrome,
         );
       }
-      axle = 0;
       disc(trim, f * 1.08, 0.35, z, 0.071, 0.028, true);
+      axle = 0;
     }
     if (cargo) {
       block(trim, 0.778 * f, 0.651, back + 0.019, 0.218, 0.36, 0.181);
@@ -486,6 +507,52 @@ function build(type, variant, low) {
     }
   }
   if (hero) {
+    // Rolled trunk lip, inset diffuser and twin shoulder creases.
+    line(trim, 0.018, [
+      [-0.83, 0.98, 1.95],
+      [-0.64, 1.007, 2.135],
+      [0, 1.021, 2.22],
+      [0.64, 1.007, 2.135],
+      [0.83, 0.98, 1.95],
+    ]);
+    for (const f of [-1, 1]) {
+      line(paint, 0.014, [
+        [f * 0.91, 0.46, 1.892],
+        [f * 0.81, 0.42, 2.107],
+        [f * 0.56, 0.389, 2.253],
+        [f * 0.28, 0.385, 2.31],
+      ]);
+      line(trim, 0.014, [
+        [f * 0.85, 0.477, 2.04],
+        [f * 0.728, 0.405, 2.194],
+        [f * 0.45, 0.371, 2.297],
+      ]);
+      line(black, 0.01, [
+        [f * 0.82, 0.964, 1.43],
+        [f * 0.68, 1.21, 1.213],
+        [f * 0.555, 1.411, 0.643],
+      ]);
+      for (let i = 0; i < 6; i++)
+        block(
+          trim,
+          f * (0.51 + i * 0.05),
+          0.796 + i * 0.008,
+          2.29 - i * 0.034,
+          0.014,
+          0.032,
+          0.016,
+        );
+      for (let i = 0; i < 4; i++)
+        block(
+          black,
+          f * (0.29 + i * 0.067),
+          0.315,
+          2.312 - i * 0.006,
+          0.028,
+          0.104,
+          0.025,
+        );
+    }
     // Side panel seams and fender vents.
     for (let f of [-1, 1]) {
       line(0x841329, 0.005, [
@@ -572,7 +639,55 @@ export function vehicle(c, type, variant = 0) {
   root.add(shadow);
   const simplified = type === "hero" ? body.geometry : geometry(true);
   const detailed = body.geometry;
-  root.userData.drive = (distance, angle, braking = false, grounded = true) => {
+  // Damped heave, pitch and roll on the sprung body only. Wheel contact and
+  // the authoritative collision hull remain in the simulation's road frame.
+  const velocity = new T.Vector3();
+  let state,
+    previous = 0,
+    speed = 0,
+    air = false;
+  root.userData.drive = (
+    distance,
+    angle,
+    braking = false,
+    grounded = true,
+    g,
+  ) => {
+    if (g) {
+      const U = body.material.uniforms,
+        offset = U.spring.value;
+      if (state !== g || g.t < previous || g.opts.motion) {
+        state = g;
+        previous = g.t;
+        speed = g.v;
+        air = false;
+        velocity.set(0, 0, 0);
+        offset.set(0, 0, 0);
+      }
+      const steps = Math.min(12, g.t - previous);
+      if (steps > 0) {
+        const acceleration = Math.min(
+          1,
+          Math.max(-1, ((g.v - speed) * 60) / steps / 22),
+        );
+        const bump = (g.off ? 0.023 : 0.006) * Math.sin(g.s * 0.6);
+        if (air && g.h <= 0) velocity.x = -1.45;
+        for (let i = 0; i < steps; i++) {
+          velocity.x += (310 * (bump - offset.x) - 17 * velocity.x) / 60;
+          velocity.y +=
+            (150 * (0.032 * acceleration - offset.y) - 14 * velocity.y) / 60;
+          velocity.z +=
+            (140 * (-g.turn * 0.047 * Math.min(g.v / 18, 1) - offset.z) -
+              15 * velocity.z) /
+            60;
+          offset.addScaledVector(velocity, 1 / 60);
+        }
+      }
+      air = g.h > 0;
+      previous = g.t;
+      speed = g.v;
+      U.steer.value = g.turn * 0.24;
+    }
     body.geometry = distance > 48 ? simplified : detailed;
     body.material.uniforms.wheel.value = angle;
     body.material.uniforms.stopping.value = Number(braking);

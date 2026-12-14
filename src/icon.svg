@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#091128"/><stop offset=".5" stop-color="#402038"/><stop offset="1" stop-color="#07091b"/></linearGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffe276"/><stop offset=".5" stop-color="#ff7f35"/><stop offset="1" stop-color="#ef1647"/></linearGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h512v512H0z"/>
+<circle fill="url(#sun)" cx="256" cy="250" r="171"/>
+<path fill="#0b1025" d="M0 195l130 45 20 23 54-12 52 43 142-71 114 16v273H0z"/>
+<path fill="#ff314f" d="M0 439l224-141h9L0 493zm512 0L288 298h-9l233 195z"/>
+<path fill="#ffc64c" d="M249 334h14l-4-29h-6zm-6 29h26l12 94h-50z"/>
+<g transform="translate(52 0) skewX(-13)" fill="#fff7e4" stroke="#0b1025" stroke-width="14" paint-order="stroke">
+<path fill-rule="evenodd" d="M134 155h88q41 0 41 38v16q0 42-43 42h-39v40h-47zm47 35v27h24q13 0 13-13t-13-14z"/>
+<path fill-rule="evenodd" d="M278 155h86q43 0 43 38v16q0 24-24 35l32 47h-54l-26-42h-11v42h-46zm46 35v27h24q13 0 13-13t-13-14z"/>
+</g></svg>

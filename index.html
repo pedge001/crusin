@@ -1,10 +1,22 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
   <title>Pacific Rush • American Road Series</title>
-  <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="style.css?v=summit1" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta
+    name="apple-mobile-web-app-status-bar-style"
+    content="black-translucent"
+  />
+  <meta name="theme-color" content="#090f20" />
+  <script type="module" src="pwa.js"></script>
+  <link rel="stylesheet" href="style.css?v=rush30" />
   <canvas></canvas>
   <div id="menu">
     <main>
@@ -20,6 +32,21 @@
         ><button id="daily">Daily run</button>
       </div>
     </main>
+    <div id="appStatus">
+      <span id="availability" aria-live="polite">Preparing offline play</span
+      ><button id="install">↓ Install app</button>
+    </div>
+    <dialog id="appHelp" aria-labelledby="appTitle">
+      <form method="dialog">
+        <h3 id="appTitle">Install Pacific Rush</h3>
+        <p id="instructions"></p>
+        <p>
+          Open the app online once and wait for “Offline ready” before
+          disconnecting. Offline times stay on this device.
+        </p>
+        <button>Done</button>
+      </form>
+    </dialog>
     <footer>
       <div><kbd>←</kbd><kbd>→</kbd> Steer</div>
       <div><kbd>↑</kbd> Accelerate</div>
@@ -75,6 +102,6 @@
     </div>
   </div>
   <section hidden></section>
-  <script src="sim.js?v=summit1"></script>
-  <script type="module" src="game.js?v=summit1"></script>
+  <script src="sim.js?v=rush301"></script>
+  <script type="module" src="game.js?v=rush301"></script>
 </html>

@@ -1,4 +1,12 @@
 export {
+  OrthographicCamera,
+  DepthTexture,
+  TorusGeometry,
+  MeshStandardMaterial,
+  MeshDepthMaterial,
+  Vector2,
+  Points,
+  PointsMaterial,
   TextureLoader,
   RepeatWrapping,
   WebGLRenderTarget,

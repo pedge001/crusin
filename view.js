@@ -1,10 +1,12 @@
+import { trails } from "./effects.js";
+import { cockpit } from "./cockpit.js";
 import { plants, foliage } from "./foliage.js";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=summit1";
-import * as T from "./engine.js?v=summit1";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush30";
+import * as T from "./engine.js?v=rush30";
 import {
   sky,
   lighting,
@@ -12,7 +14,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=summit1";
+} from "./world.js?v=rush30";
 let R = Rush,
   canyon = false;
 let { x, y, width, yaw, lanes, segment, gates, posts, clamp } = Rush;
@@ -26,7 +28,9 @@ const gl = new T.WebGLRenderer({
   powerPreference: "high-performance",
 });
 // Avoid very large Retina drawing buffers exhausting the GPU.
-let scale = 1;
+let scale = 1,
+  quality,
+  pendingResize = false;
 gl.debug.onShaderError = () => {
   throw Error("Shader compilation failed");
 };
@@ -35,7 +39,10 @@ function resize() {
     Math.min(
       1.5,
       devicePixelRatio,
-      Math.sqrt(3600000 / (innerWidth * innerHeight)),
+      Math.sqrt(
+        (quality === "cinematic" ? 3600000 : 2100000) /
+          (innerWidth * innerHeight),
+      ),
     ) * scale,
   );
   gl.setSize(innerWidth, innerHeight, false);
@@ -56,16 +63,18 @@ const cube = new T.BoxGeometry(),
   rock = new T.IcosahedronGeometry(1),
   pole = new T.CylinderGeometry(1, 1, 1, 9);
 const tower = new T.BoxGeometry(),
-  mesa = new T.CylinderGeometry(0.64, 1, 1, 11),
+  mesa = new T.CylinderGeometry(0.72, 1, 1, 31, 6),
   pine = new T.CylinderGeometry(0.01, 1, 1, 8),
-  stone = new T.IcosahedronGeometry(1, 1);
+  stone = new T.IcosahedronGeometry(1, 2);
 for (const geo of [mesa, stone]) {
   const a = geo.attributes.position;
   for (let i = 0; i < a.count; i++) {
     const px = a.getX(i),
       py = a.getY(i),
       pz = a.getZ(i);
-    const delta = 0.12 * sin(18 * px + 6 * pz + 2 * py);
+    const delta =
+      0.09 * sin(18 * px + 6 * pz + 2 * py) +
+      0.043 * cos(41 * pz + py * 6) * sin(px * 63 - 3 * py);
     a.setXYZ(
       i,
       px * (1 + delta),
@@ -482,7 +491,57 @@ function chunk(start) {
           if (j === 0 || j === 1 || j === 3 || j === 7) {
             const H =
                 (j === 0 ? 62 : j === 1 ? 24 : 8) * (0.35 + abs(sin(s + f))),
-              D = X + f * (31 + 14 * cos(s * 0.51) ** 2);
+              D = X + f * (30 + 14 * cos(s * 0.51) ** 2);
+            if (j < 2) {
+              const tint = f > 0 ? 0xff5735 : 0x66deff;
+              for (let k = 0; k < 4; k++) {
+                const depth = 4 + k * 4;
+                box(
+                  0x232532,
+                  D - f * 9.7,
+                  Y + 1.1,
+                  Z - 8 + depth,
+                  0.72,
+                  3.6,
+                  0.36,
+                );
+                light(
+                  D - f * 9.91,
+                  Y + 1.55,
+                  Z - 9.9 + depth,
+                  0.28,
+                  1.82,
+                  2.96,
+                  k === 1 ? tint : 0xffce8c,
+                );
+              }
+              box(0x232532, D - f * 10, Y + 3.18, Z, 2.5, 0.35, 19);
+              if (j === 0) {
+                for (let k = 0; k < 3; k++)
+                  box(
+                    0x293140,
+                    D + 4 * Math.sin(k + s),
+                    Y + H + 2.8,
+                    Z + k * 3,
+                    5,
+                    2,
+                    2.6,
+                  );
+                part(pole, ink, D, Y + H + 6, Z, 0.12, 11, 0.12);
+                light(D, Y + H + 11.6, Z, 0.33, 0.33, 0.33, 0xff270f);
+                if (s % 100 === 0)
+                  sign(
+                    s - 10,
+                    D - X,
+                    9,
+                    14,
+                    3.5,
+                    f > 0 ? "M O T E L" : "A U R O R A",
+                    "#0c152b",
+                    f > 0 ? "#ff725b" : "#72efff",
+                  );
+              }
+            }
             part(tower, 0x57506a, D, Y + H / 2 - 1, Z, 19, H + 2, 19);
             for (let k = 0; k < 3; k++)
               light(
@@ -731,6 +790,19 @@ let lastFrame = 0,
   frames = 0,
   stamp = performance.now();
 export function render(g, view, look, intro, ghost) {
+  const selected = g.opts.quality || "auto";
+  if (quality !== selected) {
+    quality = selected;
+    scale = quality === "performance" ? 0.69 : 1;
+    frames = 0;
+    pendingResize = true;
+  }
+  // setSize clears the drawing buffer. Resize before rendering, never after.
+  if (pendingResize) {
+    resize();
+    pendingResize = false;
+  }
+
   if (!details.length || canyon !== (g.track === "canyon")) {
     for (const arr of chunks.values()) dispose(arr);
     chunks.clear();
@@ -856,7 +928,11 @@ export function render(g, view, look, intro, ghost) {
       "YXZ",
     );
     wrap(obj);
-    obj.userData.drive(abs(z - s), z / 0.35);
+    obj.userData.drive(
+      abs(z - s),
+      z / 0.35,
+      car.v >= 0 && car.v < car.cruise - 2,
+    );
   }
   for (const key in pool)
     for (let i = used[key] || 0; i < pool[key].length; i++)
@@ -871,7 +947,7 @@ export function render(g, view, look, intro, ghost) {
   player.rotation.set(
     atan((y(s + 4) - Y) / 4) + (g.mini ? 0.19 : 0),
     -a - R.bodyAngle(g, spin),
-    g.effect === "flip" ? spin * 4.19 : -g.turn * 0.035,
+    g.effect === "flip" ? spin * 4.19 : 0,
     "YXZ",
   );
   wrap(player);
@@ -880,6 +956,7 @@ export function render(g, view, look, intro, ghost) {
     s / 0.35,
     !!(g.prev & 2),
     g.h < 0.15 && !g.spin && !g.mini,
+    g,
   );
   const dist = look ? -1.6 : view === 2 ? -0.72 : view === 1 ? 12 : 7.16;
   const height = look
@@ -921,7 +998,9 @@ export function render(g, view, look, intro, ghost) {
     (cam.aspect < 1 ? 80 : 62) +
     (o.motion ? 0 : Math.min(12, g.v * 0.105 + (g.nitro ? 5 : 0)));
   cam.updateProjectionMatrix();
-  drawWorld(gl, scene, cam, R, s, scale);
+  trails(scene, R, g, player);
+  drawWorld(gl, scene, cam, R, g, scale);
+  if (view === 2 && !look) cockpit(gl, g, tunnel ? 1 : dark);
   const now = performance.now();
   if (now - lastFrame > 1100 || !frames) {
     stamp = now;
@@ -930,9 +1009,9 @@ export function render(g, view, look, intro, ghost) {
   lastFrame = now;
   if (++frames === 30 || now - stamp >= 850) {
     const fps = (1000 * (frames - 1)) / (now - stamp);
-    if (fps < 39 && scale > 0.6) {
+    if (quality === "auto" && fps < 39 && scale > 0.6) {
       scale = Math.max(0.55, scale - 0.15);
-      resize();
+      pendingResize = true;
     }
     stamp = performance.now();
     frames = 0;
@@ -1075,8 +1154,9 @@ function lamps(g, climate, tunnel) {
       const [px, pz] = R.world(-Z, X - x(-Z));
       obj.position.set(px, Y, pz);
     }
+    obj.layers.set(1);
     obj.material.color.set(c);
-    obj.material.opacity = alpha * (g.opts.flash ? 0.48 : 1);
+    obj.material.opacity = alpha * (g.opts.flash ? 0.3 : 0.68);
     obj.scale.set(size, size * 0.76, 1);
   }
   for (const car of [g, ...g.rivals, ...g.traffic]) {

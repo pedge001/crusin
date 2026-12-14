@@ -6,7 +6,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=summit1";
+} from "./audio.js?v=rush30";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -25,6 +25,7 @@ function write(key, obj) {
 }
 const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
 let opts = {
+  quality: "auto",
   preview: true,
   reducedWeather: reduced,
   bright: false,
@@ -128,6 +129,7 @@ function settings() {
   const paused = mode === "paused";
   let html = "";
   for (const [k, title, values] of [
+    ["quality", "3D graphics", ["auto", "cinematic", "performance"]],
     ["auto", "Auto-accelerate"],
     ["assist", "Steering assist", ["light", "strong", "off"]],
     ["brake", "Brake assist"],
@@ -197,6 +199,7 @@ function settings() {
     if (
       paused &&
       [
+        "quality",
         "bright",
         "reducedWeather",
         "flash",
@@ -226,13 +229,16 @@ let R = read("lastTrack", "coast") === "canyon" ? Rush.canyon : Rush;
 function trackName(track = R) {
   return track === Rush ? "Highway 101" : "Grand Canyon Run";
 }
+function ghostKey(group, track = R) {
+  return "ghost-v" + track.version + "-" + group;
+}
 function tracks(daily = false) {
   startAudio(opts);
   day = daily ? dayId() : 0;
   const cards = [Rush, Rush.canyon]
     .map((track, i) => {
       const id = i ? "canyon" : "coast";
-      const best = read("ghost-v3-" + category(day, track), null);
+      const best = read(ghostKey(category(day, track), track), null);
       return (
         '<button class="course" id="' +
         id +
@@ -274,7 +280,7 @@ function tracks(daily = false) {
 function navigate(dir) {
   const buttons = [
     ...(mode === "title" ? menu : panel).querySelectorAll("button"),
-  ];
+  ].filter((b) => b.getClientRects().length);
   if (buttons.length)
     buttons[
       (buttons.indexOf(document.activeElement) + dir + buttons.length) %
@@ -385,7 +391,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=summit1")).render;
+  render = (await import("./lite.js?v=rush30")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -407,7 +413,7 @@ async function loadRace(isDemo) {
     if (lite) await useLite();
     else
       try {
-        render = (await import("./view.js?v=summit1")).render;
+        render = (await import("./view.js?v=rush30")).render;
       } catch (err) {
         console.warn("Switching to Canvas graphics", err);
         await useLite();
@@ -425,7 +431,7 @@ async function loadRace(isDemo) {
   view = 0;
   hold = 0;
   notice = 0;
-  ghostData = read("ghost-v3-" + runGroup, null);
+  ghostData = read(ghostKey(runGroup), null);
   ghost = ghostData ? R.create(ghostData.opts) : null;
   if (!demo) {
     startAudio(opts);
@@ -475,11 +481,20 @@ const valid = (s) =>
   /^[A-Z]{3}$/.test(s) &&
   !["ASS", "FUK", "FCK", "SEX", "KKK", "CUM", "TIT", "DCK", "WTF"].includes(s);
 let online = false;
-if (!location.hostname.endsWith("github.io"))
+function checkConnection() {
+  online = false;
+  if (navigator.onLine === false || location.hostname.endsWith("github.io"))
+    return;
   fetch("./api/scores?group=all-standard")
     .then((r) => r.ok && r.json())
     .then((r) => (online = Array.isArray(r)))
     .catch(() => {});
+}
+checkConnection();
+addEventListener("online", checkConnection);
+addEventListener("offline", () => {
+  online = false;
+});
 async function board(group = category(0)) {
   let rows = read("board" + group, []),
     shared = false;
@@ -559,7 +574,7 @@ function result() {
           ? "Silver"
           : "Bronze";
   const best = win && (!ghostData || log.length < ghostData.log.length);
-  if (best) write("ghost-v3-" + runGroup, { opts: g.opts, log });
+  if (best) write(ghostKey(runGroup), { opts: g.opts, log });
   const grid = [...g.rivals, { name: "YOU", s: g.s }].sort((a, b) => b.s - a.s);
   speak(
     win
@@ -685,6 +700,7 @@ function action(code) {
   } else if (code === "Escape") ($("#resume") || $("#back"))?.click();
 }
 onkeydown = (e) => {
+  if ($("#appHelp").open) return;
   if (mode === "tracks" && e.code.startsWith("Arrow")) {
     e.preventDefault();
     navigate(["ArrowLeft", "ArrowUp"].includes(e.code) ? -1 : 1);
@@ -784,6 +800,7 @@ function input() {
     buttons = p ? Array.from(p.buttons, (b) => b.pressed) : [];
   buttons.forEach((on, i) => {
     if (!on || pad[i]) return;
+    if ($("#appHelp").open) return;
     if (demo) {
       home();
       return;
@@ -910,7 +927,7 @@ function draw() {
       .catch(loadingError);
     return;
   }
-  hud.classList.toggle("cockpit", view === 2 && !keys.KeyB && !pad[11]);
+  hud.classList.toggle("cockpit", lite && view === 2 && !keys.KeyB && !pad[11]);
   if (demo) return;
   rev(g);
   $("#rank").innerHTML =
@@ -959,6 +976,7 @@ function runFrame(now) {
   prev = now;
   if (
     mode === "title" &&
+    !$("#appHelp").open &&
     document.hasFocus() &&
     !document.hidden &&
     Date.now() - attract > 20000

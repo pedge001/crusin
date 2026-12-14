@@ -1,9 +1,10 @@
-import * as T from "./engine.js?v=summit1";
+import { shadows, shadowPass, present } from "./effects.js";
+import * as T from "./engine.js?v=rush30";
 const load = new T.TextureLoader();
 export const photos = Object.fromEntries(
   ["canyon", "coast", "finish", "memorial", "hero"].map((id) => [
     id,
-    load.load(id + ".webp?v=summit1"),
+    load.load(id + ".webp?v=rush30"),
   ]),
 );
 // Independent channels for aggregate, ripples and surface roughness.
@@ -22,6 +23,7 @@ grain.anisotropy = 4;
 const reflected = new T.PerspectiveCamera(),
   target = new T.WebGLRenderTarget(768, 432);
 const U = {
+  ...shadows,
   grit: { value: grain },
   panorama: { value: photos.coast },
   monument: { value: photos.finish },
@@ -62,7 +64,8 @@ export const sky = new T.Mesh(
  vec3 night=mix(vec3(.24,.29,.42),vec3(.016,.04,.10),smoothstep(-.11,.44,n.y))+stars;
  c=mix(c,night,smoothstep(.35,.97,darkness)*.96);
  c=mix(c,texture2D(monument,vec2(.5+atan(n.x,abs(n.z))*.93,.282+asin(n.y)*1.5)).rgb,reveal*smoothstep(.83,.99,-n.z));
- gl_FragColor=vec4(mix(c,vec3(.78,.49,.31),dust*.88),1.);
+ gl_FragColor=sRGBTransferEOTF(vec4(mix(c,vec3(.78,.49,.31),dust*.88),1.));
+ #include <colorspace_fragment>
  }`,
   }),
 );
@@ -82,7 +85,19 @@ gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
   fragmentShader: `
 varying vec3 path,p;varying float distanceOnRoad;
 varying vec4 reflected;
-uniform sampler2D grit,mirrorMap;
+uniform sampler2D grit,mirrorMap,depthMap;
+uniform mat4 lightMatrix;
+uniform float shade;
+float occlusion(vec3 position){
+ if(shade<=.0)return 0.;
+ vec3 uv=(lightMatrix*vec4(position,1.)).xyz*.5+.5;
+ vec2 edge=abs(uv.xy-.5);
+ float fade=1.-smoothstep(.39,.49,max(edge.x,edge.y));
+ float sum=0.;
+ for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
+ sum+=step(texture2D(depthMap,uv.xy+vec2(float(i),float(j))/1024.).r,uv.z-.00043);
+ return sum*fade*shade/9.;
+}
 uniform float fogEnd,darkness,wet,lamps,dust,snow,urban;
 uniform vec3 fogTint,car;
 void main(){
@@ -117,14 +132,16 @@ void main(){
  vec2 blur=vec2(.0014,rough*.61);
  vec3 shine=texture2D(mirrorMap,st).rgb*.4;
  shine+=.15*(texture2D(mirrorMap,st+blur).rgb+texture2D(mirrorMap,st-blur).rgb+texture2D(mirrorMap,st+blur*2.).rgb+texture2D(mirrorMap,st-blur*2.).rgb);
- shine=pow(shine,vec3(.82));float amount=wet*(.19+.57*fresnel)*(.66+.5*pools)*smoothstep(0.,.055,min(st.y,1.-st.y));
+ shine=pow(shine,vec3(.55));float amount=wet*(.19+.57*fresnel)*(.66+.5*pools)*smoothstep(0.,.055,min(st.y,1.-st.y));
  base=mix(base,shine,amount);
  base+=shine*shine*wet*.23;
+ base*=1.-occlusion(p);
  float roadShadow=smoothstep(2.8,6.2,abs(forwardDist+1.4)+abs(u-1.2)*1.75);
  base*=mix(1.,.72,(1.-roadShadow)*(1.-darkness));
  float tail=exp(-abs(abs(u)-.78)*5.)*smoothstep(1.9,2.5,-forwardDist)*exp(-abs(forwardDist+2.45)*.52);
  base+=vec3(1.,.042,.012)*tail*(.25+fine.r)*wet;
- gl_FragColor=vec4(mix(base,fogTint,smoothstep(.19*fogEnd,fogEnd,z)),1.);
+ gl_FragColor=sRGBTransferEOTF(vec4(mix(base,fogTint,smoothstep(.19*fogEnd,fogEnd,z)),1.));
+ #include <colorspace_fragment>
 }`,
 });
 export function pavement(R, start) {
@@ -190,7 +207,9 @@ export function lighting(R, g, climate, night, tunnel, fog) {
 const up = new T.Vector3(),
   point = new T.Vector3(),
   dir = new T.Vector3();
-export function drawWorld(gl, scene, cam, R, s, scale) {
+export function drawWorld(gl, scene, cam, R, g, scale) {
+  const s = g.s;
+  shadowPass(gl, scene, R, g, scale, U.darkness.value);
   cam.layers.enable(1);
   if (
     U.wet.value > 0.1 &&
@@ -218,7 +237,7 @@ export function drawWorld(gl, scene, cam, R, s, scale) {
     gl.setRenderTarget(null);
   } else U.wet.value = 0;
   sky.position.copy(cam.position);
-  gl.render(scene, cam);
+  present(gl, scene, cam, g, scale);
 }
 // Window grids and sediment are anchored in metres, independent of mesh size.
 export function surface(city) {
@@ -263,7 +282,8 @@ export function surface(city) {
  rgb=mix(rgb,vec3(.82,.88,.96),snow*smoothstep(.2,.8,N.y+.42*b));
  rgb*=1.-darkness*.64;`
  }
- gl_FragColor=vec4(mix(rgb,fogTint,smoothstep(fogEnd*.19,fogEnd,z)),1.);
+ gl_FragColor=sRGBTransferEOTF(vec4(mix(rgb,fogTint,smoothstep(fogEnd*.19,fogEnd,z)),1.));
+ #include <colorspace_fragment>
  }`,
   });
 }

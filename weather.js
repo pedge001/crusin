@@ -54,5 +54,35 @@ export function weatherFX(g, R) {
     );
     ctx.stroke();
   }
+  if (rain) {
+    // Windshield droplets slide outward from the vanishing point.
+    for (let i = 0; i < 75; i++) {
+      const f = (i * 0.51121 + t * (0.04 + (i % 4) * 0.013)) % 1;
+      const u = ((i * 0.61803) % 1) - 0.5;
+      const x = w * (0.5 + u * (1 + 0.38 * f));
+      const y = h * (((i * 0.3168) % 1) + 0.18 * f * f);
+      if (Math.abs(u) < 0.23 && y > 165 && y < 475) continue;
+      const radius = 1 + 3 * Math.pow((i * 0.777) % 1, 3);
+      ctx.globalAlpha = Math.sin(f * Math.PI) * 0.78;
+      const drop = ctx.createRadialGradient(
+        x,
+        y - 0.3 * radius,
+        0,
+        x,
+        y,
+        radius,
+      );
+      drop.addColorStop(0, "#13253a11");
+      drop.addColorStop(0.64, "#08142555");
+      drop.addColorStop(0.91, "#fbf8ef88");
+      drop.addColorStop(1, "#09132322");
+      ctx.fillStyle = drop;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fff8";
+      ctx.fillRect(x - 0.35 * radius, y - 0.65 * radius, radius * 0.58, 0.82);
+    }
+  }
   ctx.globalAlpha = 1;
 }

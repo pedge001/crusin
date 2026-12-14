@@ -2,6 +2,20 @@
 
 Choose **Play Game** to open track selection. Both routes are unlocked. Choose a card to start immediately, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
+## Install and play offline
+
+Use HTTPS on Railway or GitHub Pages, or localhost for development. The title screen reports **Offline ready** after the complete release has been cached. Open the installed app once online and wait for this message before going offline. Clearing site data or browser storage eviction requires another online visit.
+
+- On iPhone or iPad, open the URL in Safari, tap Share, choose Add to Home Screen, enable Open as Web App if offered, and tap Add.
+- In Chromium browsers, use Install app on the title screen or the browser install menu. Safari on Mac supports File → Add to Dock.
+- Offline scores stay on the device. Reconnecting restores access to the shared board. Offline runs are never uploaded automatically.
+
+Deploy the entire root together. When publishing changes to cached assets, bump the release identifier in `sw.js` and update its file list for new assets. Close all game tabs and relaunch to activate a waiting release. The worker never intercepts leaderboard requests.
+
+## Graphics 3.0
+
+Settings → 3D graphics provides Auto, Cinematic and Performance. Auto scales down resolution and expensive passes when frame rate drops. Cinematic keeps shadows, reflections on wet sections, bloom and speed blur. Performance skips these passes. Reduce motion suppresses speed blur and camera motion. Reduce weather turns down precipitation. Press C or tap the speed to cycle to the dashboard with live instruments. The suspension is visual and leaves the fixed-step vehicle physics unchanged.
+
 ## Highway 101
 
 Race a red sports sedan against nine rivals and the clock on an original, compressed 12 km route. Start at the Four Level Interchange in Los Angeles and reach Gaviota Pass after dark. Finish within the time limit to win. Place first in under 3:40 for gold. The route has five extensions, 65 seconds to start and 255 seconds total. The daily variant increases traffic and changes the lane seed at midnight UTC.

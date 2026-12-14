@@ -293,6 +293,38 @@ function makeTrack(canyon) {
       }
     }
   }
+  // Stagger three files so the driver can see gaps opening between rows.
+  const gridLines = [0, -3.7, 3.7, -3.7, 3.7, 0, 3.7, 0, -3.7];
+  const launchEnd = (i) => 260 + i * 14;
+  function launchLine(a, field) {
+    // Commit to one pass at a time. A car pulling away isn't an obstacle.
+    if (abs(a.d - a.line) > 0.15 || a.s < 55 + a.i * 3) return a.line;
+    let lead;
+    for (const b of field) {
+      const distance = b.s - a.s;
+      if (distance <= 0 || distance > 34 || abs(b.d - a.d) > 2.35) continue;
+      if (!lead || b.s < lead.s) lead = b;
+    }
+    if (!lead) return a.line;
+    const closing = a.v - lead.v;
+    if (closing < 1 || lead.s - a.s > 7 + closing * 1.3) return a.line;
+    const first = a.line === 0 ? (a.i % 2 ? 1 : -1) : -Math.sign(a.line);
+    for (const side of [first, -first]) {
+      const line = a.line + side * 3.7;
+      if (abs(line) > width(a.s) - 1.5) continue;
+      const clear = field.every((b) => {
+        if (b === a || (abs(b.d - line) > 2.6 && b.line !== line)) return true;
+        const gap = b.s - a.s,
+          future = gap + (b.v - a.v) * 1.2;
+        return Math.min(gap, future) > 9 || Math.max(gap, future) < -7;
+      });
+      if (clear) {
+        a.line = line;
+        break;
+      }
+    }
+    return a.line;
+  }
   function create(opts = {}) {
     const seed = opts.daily ? Number(opts.daily) % 997 : 1;
     return {
@@ -338,8 +370,9 @@ function makeTrack(canyon) {
       rivals: handles.map((name, i) => ({
         name,
         i,
-        s: 8 + floor(i / 2) * 9,
-        d: (i % 2 ? 1 : -1) * (i === 8 ? 0 : 3.7),
+        s: 11 + floor(i / 3) * 13 + (i % 3) * 3,
+        d: gridLines[i],
+        line: gridLines[i],
         v: 0,
         ai: true,
       })),
@@ -719,6 +752,9 @@ function makeTrack(canyon) {
       if (a.truck && abs(a.d - g.d) < 1.6 && a.s - g.s > 6 && a.s - g.s < 27)
         g.boost += dt * 9;
     }
+    const launchField = g.rivals.some((a) => a.s <= launchEnd(a.i))
+      ? [g, ...g.rivals, ...g.traffic]
+      : null;
     for (const a of g.rivals) {
       const gap = g.s - a.s;
       const factor =
@@ -730,22 +766,37 @@ function makeTrack(canyon) {
         factor *
         (canyon ? 1.03 * (0.78 + 0.22 * grip) : 1);
 
+      // Match the track's launch curve with individual throttle response,
+      // then blend each driver back into normal racing at their own pace.
+      const blend = hill(a.s, launchEnd(a.i), launchEnd(a.i) + 155);
+      const throttle = 0.93 + ((a.i * 7) % 11) * 0.014;
+      const launchTop = 61 + ((a.i * 7) % 9) * 0.45;
+      const desired = top + (launchTop - top) * (1 - blend);
+      const launchAccel = (10.8 + (canyon ? 7.8 : 0) - a.v * 0.119) * throttle;
+      const accel = launchAccel * (1 - blend) + (8 + a.i * 0.25) * blend;
       a.v = clamp(
-        a.v + clamp(top - a.v, -15 * dt, (8 + a.i * 0.25) * dt),
+        a.v + clamp(desired - a.v, -15 * dt, accel * dt),
         0,
         65 * (canyon ? 1.05 : 1.08),
       );
-      let target = (width(a.s) - 1.5) * sin(a.s / (87 + a.i * 7) + a.i * 4);
-      for (const b of [...g.traffic, ...g.rivals]) {
-        if (b === a || b.s < a.s || b.s - a.s > 32 || abs(b.d - a.d) > 2)
-          continue;
-        target = a.d + (a.d > b.d ? 3 : -3);
+
+      let target = a.line;
+      if (blend === 0) target = launchLine(a, launchField);
+      else {
+        let raceLine = (width(a.s) - 1.5) * sin(a.s / (87 + a.i * 7) + a.i * 4);
+        for (const b of [...g.traffic, ...g.rivals]) {
+          if (b === a || b.s < a.s || b.s - a.s > 32 || abs(b.d - a.d) > 2)
+            continue;
+          raceLine = a.d + (a.d > b.d ? 3 : -3);
+        }
+        if (canyon && a.i % 5 < 2 && gap < 0 && gap > -10) raceLine = g.d;
+        target = blend === 1 ? raceLine : a.line + (raceLine - a.line) * blend;
       }
-      if (canyon && a.i % 5 < 2 && gap < 0 && gap > -10) target = g.d;
+      const step = (2.7 + 1.68 * blend) * dt * min(1, a.v / 12);
       a.d += clamp(
         clamp(target, 1 - width(a.s), width(a.s) - 1) - a.d,
-        -0.073,
-        0.073,
+        -step,
+        step,
       );
       a.s += a.v * dt;
     }
@@ -784,7 +835,7 @@ function makeTrack(canyon) {
     bridgeAngle,
     bridgeStart,
     bridgeEnd,
-    version: canyon ? 1 : 3,
+    version: canyon ? 2 : 4,
     create,
     total,
     canyonTrack: canyon,

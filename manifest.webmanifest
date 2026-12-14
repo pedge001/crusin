@@ -1,0 +1,17 @@
+{
+  "name": "Pacific Rush",
+  "short_name": "Pacific Rush",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#090f20",
+  "background_color": "#090f20",
+  "description": "Race Highway 101 and Grand Canyon Run against traffic, rivals and the clock.",
+  "icons": [
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}
