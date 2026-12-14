@@ -1,0 +1,313 @@
+// Canvas renderer for browsers without a usable WebGL context.
+// All race state, controls, collisions and scores still come from sim.js.
+const { x, y, yaw, width, lanes, segment, gates, obstacles, cuts } = Rush;
+const { sin, cos, abs, floor, max, min } = Math;
+const ink = "#1b142e";
+let c;
+function poly(color, ...p) {
+  c.fillStyle = color;
+  c.beginPath();
+  for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
+  c.fill();
+}
+function rect(color, ...p) {
+  c.fillStyle = color;
+  c.fillRect(...p);
+}
+function oval(color, X, Y, w, h) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.ellipse(X, Y, w, h, 0, 0, 7);
+  c.fill();
+}
+function gradient(top, bottom, ...stops) {
+  const fill = c.createLinearGradient(0, top, 0, bottom);
+  stops.forEach((s, i) => fill.addColorStop(i / (stops.length - 1), s));
+  return fill;
+}
+const paints = [
+  "#29cacf",
+  "#ffb62b",
+  "#c18aff",
+  "#55c592",
+  "#f85390",
+  "#dbe4f5",
+  "#7d95df",
+  "#fe843c",
+  "#42d3bb",
+];
+function vehicle(a, g, look) {
+  const player = a === g,
+    big = a.truck || a.van;
+  const paint = player ? "#f31930" : a.fixed ? ink : paints[a.i % 9];
+  oval("#1b112a9c", 0, 0, 1.13, 0.24);
+  if (player) {
+    c.translate(0, -g.h);
+    if (!g.opts.motion)
+      c.rotate((g.effect === "flip" ? g.spin * 4.19 : 0) - g.turn * 0.047);
+  }
+  for (const f of [-1, 1]) rect(ink, f * 0.84 - 0.135, -0.48, 0.27, 0.48);
+  poly(
+    gradient(-1.5, 0, "#ffebba", paint, paint, ink),
+    -0.93,
+    -0.12,
+    -1,
+    -0.73,
+    -0.83,
+    -0.98,
+    -0.56,
+    -1.42,
+    0.56,
+    -1.42,
+    0.83,
+    -0.98,
+    1,
+    -0.73,
+    0.93,
+    -0.12,
+  );
+  poly(
+    gradient(-1.4, -0.91, "#51456b", ink),
+    -0.73,
+    -0.97,
+    -0.51,
+    -1.35,
+    0.51,
+    -1.35,
+    0.73,
+    -0.97,
+  );
+  rect(ink, -0.81, -0.9, 1.62, 0.052);
+  rect(ink, -0.82, -0.32, 1.64, 0.18);
+  rect("#ffdca3", -0.2, -0.59, 0.4, 0.124);
+  if (big) {
+    const h = a.truck ? 2.93 : 2.04;
+    rect(paint, -1, -h, 2, h - 0.38);
+    rect("#cec4c9", -0.91, -h + 0.1, 1.82, h - 0.6);
+    rect("#625563", -0.02, -h + 0.1, 0.04, h - 0.6);
+  }
+  for (const f of [-1, 1]) {
+    c.save();
+    c.scale(f, 1);
+    poly(
+      look !== a.v < 0
+        ? "#fff4c3"
+        : player && g.prev & 2
+          ? "#ffad57"
+          : "#ff1341",
+      0.3,
+      -0.75,
+      0.94,
+      -0.8,
+      0.9,
+      -0.62,
+      0.58,
+      -0.63,
+    );
+    rect("#ffede1", 0.52, -0.74, 0.36, 0.024);
+    if (player)
+      for (const t of [0.56, 0.73]) {
+        oval("#dad2cd", t, -0.21, 0.076, 0.076);
+        oval(ink, t, -0.21, 0.057, 0.057);
+      }
+    c.restore();
+  }
+  if (a.ai) {
+    rect(ink, -1, -1.06, 2, 0.065);
+    poly("#ffdd3b", -0.25, -2, 0.25, -2, 0, -1.83);
+  }
+}
+export function render(g, view, look, intro, ghost) {
+  if (!c) {
+    // WebGL and 2D cannot share a canvas after context creation.
+    const canvas = document.createElement("canvas");
+    document.querySelector("canvas").replaceWith(canvas);
+    c = canvas.getContext("2d");
+  }
+  const W = (720 * innerWidth) / innerHeight,
+    C = W / 2;
+  if (c.canvas.width !== innerWidth || c.canvas.height !== innerHeight) {
+    c.canvas.width = innerWidth;
+    c.canvas.height = innerHeight;
+  }
+  c.setTransform(innerHeight / 720, 0, 0, innerHeight / 720, 0, 0);
+  const dir = look ? -1 : 1,
+    s = g.s,
+    tunnel = s >= 11700 && s < 11830,
+    sea = g.seg >= 6 && s < 11540;
+  const high = view === 1 && !look;
+  const back = look || view === 2 ? 1 : high ? 12 : 7.16;
+  const height = look || view === 2 ? 1.5 : high ? 5.9 : 2.75;
+  const horizon = high ? 211 : 282,
+    focal = min(680, W * 0.85);
+  const cameraY = y(s),
+    slope = (y(s + 15 * dir) - cameraY) / 15;
+  const heading = Math.tan(yaw(s));
+  function project(z) {
+    const distance = (z - s) * dir,
+      k = focal / max(0.3, distance + back);
+    return [
+      C + (x(z) - x(s) - heading * (z - s) - g.d) * k * dir,
+      horizon + (height + cameraY + slope * distance - y(z)) * k,
+      k,
+    ];
+  }
+  rect(
+    tunnel
+      ? "#36213d"
+      : gradient(
+          0,
+          horizon,
+          s > 10000 ? "#242253" : "#5253ad",
+          "#f06b83",
+          "#ffcc80",
+        ),
+    0,
+    0,
+    W,
+    720,
+  );
+  if (!tunnel) {
+    oval("#fff6ad", C - W * 0.2 - heading * 200, 146 + s * 0.008, 66, 66);
+    for (let i = -30; i < W + 30; i += 20) {
+      const h = 50 + 28 * sin(i * 0.018 + heading * 4) + 15 * sin(i * 0.034);
+      rect("#724468", i, horizon - h, 21, h + 35);
+    }
+    if (sea) rect("#4896ae", 0, horizon, W, 720);
+  }
+  const objects = [],
+    limit = s > 9140 && s < 9380 ? 110 : 345;
+  let far = project(s + limit * dir);
+  for (let i = limit - 1; i >= -back + 0.3; i--) {
+    const z = s + i * dir,
+      p = project(z),
+      [X, Y, k] = p,
+      [A, B, t] = far,
+      w = width(z),
+      n = lanes(z),
+      j = segment(z),
+      u = floor(z);
+    function strip(l, r, color) {
+      poly(
+        color,
+        A + l * t,
+        B - 1,
+        A + r * t,
+        B - 1,
+        X + r * k,
+        Y,
+        X + l * k,
+        Y,
+      );
+    }
+    if (!(z >= 7260 && z < 7295)) {
+      strip(-w - 3, w + 3, "#b07b56");
+      strip(-w, w, floor(u / 5) % 2 ? "#433d52" : "#403a50");
+      for (const f of [-1, 1]) {
+        strip(f * (w - 0.17), f * w, f === -dir ? "#ffca46" : "#fff1da");
+        if (!cuts.some(([a, b, d]) => z > a && z < b && f === dir * d))
+          strip(
+            f * (w + 2.5),
+            f * (w + 2.8),
+            u % 8 < 4 ? "#ea8240" : "#fff4d1",
+          );
+      }
+      if (u % 10 < 4)
+        for (let lane = 1; lane < n; lane++) {
+          const d = w * ((2 * lane) / n - 1);
+          strip(d - 0.065, d + 0.065, "#efe9db");
+        }
+    } else strip(-w - 3, w + 3, "#358dae");
+    if (u % 18 === 0)
+      for (const f of [-1, 1])
+        objects.push([
+          i,
+          () => {
+            const px = X + f * k * (w + 5);
+            if (tunnel) {
+              rect("#ffbf68", X + f * w * k, Y - 5 * k, k, k * 0.3);
+            } else if (j < 2 || j === 3 || j === 7) {
+              const h = (j === 0 ? 37 : 10) * (1 + 0.52 * sin(u));
+              rect(
+                "#754966",
+                px + (f < 0 ? -11 * k : 0),
+                Y - h * k,
+                11 * k,
+                h * k,
+              );
+              for (let v = 2; v < h; v += 3)
+                rect(
+                  "#ffb772",
+                  px + (f < 0 ? -10 : 1) * k,
+                  Y - v * k,
+                  9 * k,
+                  0.52 * k,
+                );
+            } else {
+              rect("#46233e", px - 0.15 * k, Y - 8 * k, 0.3 * k, 8 * k);
+              for (let m = 0; m < 6; m++)
+                poly(
+                  "#245452",
+                  px,
+                  Y - 8 * k,
+                  px + cos(m) * 3 * k,
+                  Y - (8 + sin(m) * 2) * k,
+                  px + cos(m + 0.64) * 1.6 * k,
+                  Y - (8 + sin(m + 0.64)) * k,
+                );
+            }
+          },
+        ]);
+    far = p;
+  }
+  function add(z, d, fn) {
+    const i = (z - s) * dir;
+    if (i < 0 || i > limit) return;
+    const [X, Y, k] = project(z);
+    objects.push([
+      i,
+      () => {
+        c.save();
+        c.translate(X + d * k * dir, Y);
+        c.scale(k, k);
+        fn();
+        c.restore();
+      },
+    ]);
+  }
+  for (const a of [...g.rivals, ...g.traffic, Rush.patrol])
+    add(a.s, a.d, () => vehicle(a, g, look));
+  if (ghost && !ghost.done && abs(ghost.s - s) > 7)
+    add(ghost.s, ghost.d, () => {
+      c.globalAlpha = 0.35;
+      vehicle(ghost, ghost, look);
+    });
+  for (const [z, d, type] of obstacles)
+    add(z, d, () => {
+      if (type === "water") oval("#79d2ee", 0, 0, 2, 0.3);
+      else if (type === "rock") oval("#362938", 0, -0.65, 1.1, 0.9);
+      else {
+        rect("#f75014", -0.44, -1.2, 0.88, 1.2);
+        rect("#fff", -0.44, -0.8, 0.88, 0.18);
+      }
+    });
+  for (const [i, z] of gates.entries())
+    add(z, 0, () => {
+      const w = width(z) + 1;
+      for (const f of [-1, 1]) rect(ink, f * w, -8, 0.25, 8);
+      rect(ink, -w, -8, w * 2, 2.2);
+      c.fillStyle = "#ffdf3c";
+      c.textAlign = "center";
+      c.font = "1.4px Race";
+      c.fillText(i === 5 ? "FINISH" : "CHECKPOINT", 0, -6.4, w * 1.9);
+    });
+  objects.sort((a, b) => b[0] - a[0]).forEach((a) => a[1]());
+  if (!look && view !== 2) {
+    const k = focal / back;
+    c.save();
+    c.translate(C, horizon + height * k);
+    c.scale(k, k);
+    vehicle(g, g, false);
+    c.restore();
+  }
+}

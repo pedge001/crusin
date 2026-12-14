@@ -30,3 +30,11 @@ The title illustration was generated for Pacific Rush. Vehicles, scenery and mus
 ## Play online
 
 https://pedge001.github.io/crusin/
+
+## Safari and lightweight graphics
+
+No database is needed to race. Open the hosted game in a browser, select Start Race, then Race. If the 3D view stays blank, choose Race in lightweight mode on the setup screen or append `?graphics=lite` to the game URL. This uses Canvas 2D with the same physics, checkpoints, input and scoring. WebGL initialization and context failures switch to this renderer automatically. The server and new client files, including lite.js, belong together in the project root.
+
+## Play online
+
+https://pedge001.github.io/crusin/

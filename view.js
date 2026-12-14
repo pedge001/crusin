@@ -1,4 +1,4 @@
-import { vehicle, vehicleLighting } from "./vehicles.js";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=mobile3";
 import * as T from "./engine.js";
 const { x, y, width, yaw, lanes, segment, gates, posts, clamp } = Rush;
 const { sin, cos, atan, PI, abs, floor } = Math;
@@ -10,9 +10,19 @@ const gl = new T.WebGLRenderer({
   antialias: true,
   powerPreference: "high-performance",
 });
+// Avoid very large Retina drawing buffers exhausting the GPU.
 let scale = 1;
+gl.debug.onShaderError = () => {
+  throw Error("Shader compilation failed");
+};
 function resize() {
-  gl.setPixelRatio(Math.min(1.5, devicePixelRatio) * scale);
+  gl.setPixelRatio(
+    Math.min(
+      1.5,
+      devicePixelRatio,
+      Math.sqrt(3600000 / (innerWidth * innerHeight)),
+    ) * scale,
+  );
   gl.setSize(innerWidth, innerHeight, false);
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
@@ -164,7 +174,8 @@ function chunk(start) {
         len = 5.04 / cos(pitch);
       const slab = (d, h, W, H, c, l = len) => {
         box(c, X + d, Y + h, Z, W, H, l, 0, 0, pitch);
-        batches["M" + cube.id].items.at(-1)[0].elements[8] = Math.tan(ang) * l;
+        const items = batches["M" + cube.id].items;
+        items[items.length - 1][0].elements[8] = Math.tan(ang) * l;
       };
       const gap = s >= 7260 && s < 7295,
         tunnel = m >= 11700 && m < 11830;

@@ -522,7 +522,8 @@ ctx.shadowBlur = 9;
 ctx.shadowColor = "#10091e";
 ctx.fillStyle = "#10091e";
 ctx.beginPath();
-ctx.roundRect(17, 17, 94, 94, 17);
+if (ctx.roundRect) ctx.roundRect(17, 17, 94, 94, 17);
+else ctx.rect(17, 17, 94, 94);
 ctx.fill();
 const soft = new T.MeshBasicMaterial({
   map: new T.CanvasTexture(shadowCanvas),

@@ -4,7 +4,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Pacific Rush • Highway 101</title>
   <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=mobile3" />
   <canvas></canvas>
   <div id="menu">
     <main>
@@ -41,8 +41,31 @@
     <div id="radio"></div>
     <button id="pause" aria-label="Pause">Ⅱ</button>
     <div id="touch">
-      <button data-key="ArrowLeft">◀</button
-      ><button data-key="ArrowRight">▶</button>
+      <button data-key="ArrowLeft" aria-label="Steer left">
+        <svg
+          viewBox="0 0 28 28"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M19 4 9 14l10 10" />
+        </svg></button
+      ><button data-key="ArrowRight" aria-label="Steer right">
+        <svg
+          viewBox="0 0 28 28"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M9 4l10 10-10 10" />
+        </svg>
+      </button>
       <button data-key="ArrowDown">Brake</button
       ><button data-key="Space">Drift</button
       ><button data-key="ShiftLeft">Boost</button
@@ -50,6 +73,6 @@
     </div>
   </div>
   <section hidden></section>
-  <script src="sim.js"></script>
-  <script type="module" src="game.js"></script>
+  <script src="sim.js?v=mobile3"></script>
+  <script type="module" src="game.js?v=mobile3"></script>
 </html>

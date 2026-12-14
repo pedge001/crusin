@@ -35,11 +35,11 @@ const Rush = (() => {
     "Disco",
     "Flash",
   ];
-  const segment = (s) =>
-    max(
-      0,
-      segments.findLastIndex((z) => z <= s),
-    );
+  function segment(s) {
+    for (let i = segments.length - 1; i > 0; i--)
+      if (s >= segments[i]) return i;
+    return 0;
+  }
   const lanes = (s) =>
     [6, 6, 4, 6, 4, 4, 4, 4, 3][segment(s)] - (s > 11540 ? 1 : 0);
   function width(s) {

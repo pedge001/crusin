@@ -380,75 +380,196 @@ meter {
 #hud.hit {
   box-shadow: inset 0 0 60px #ff3818aa;
 }
-@media (pointer: coarse), (max-width: 760px) {
-  footer {
+@media (any-pointer: coarse), (max-width: 760px) {
+  footer,
+  body.play #sound {
     display: none;
   }
-  #touch {
-    display: flex;
-    bottom: 3%;
-    justify-content: space-around;
-    width: 100%;
-    pointer-events: auto;
-    touch-action: none;
+  body.play {
+    overscroll-behavior: none;
+  }
+  #hud {
+    --bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    --left: max(14px, env(safe-area-inset-left, 0px));
+    --right: max(14px, env(safe-area-inset-right, 0px));
+    --top: max(10px, env(safe-area-inset-top, 0px));
+    --key: clamp(46px, 7.4vh, 66px);
+    --gap: 8px;
+    --above: calc(var(--bottom) + 2 * var(--key) + var(--gap) + 10px);
+    position: fixed;
+    bottom: auto;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #hud #touch {
+    bottom: var(--bottom);
+    left: var(--left);
+    right: var(--right);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) clamp(
+        0px,
+        3vw,
+        32px
+      ) repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, var(--key));
+    gap: var(--gap);
+    grid-template-areas: "left right . drift boost" "left right . brake gas";
+    pointer-events: none;
   }
   #touch button,
   #pause {
+    min-width: 0;
+    display: grid;
+    place-items: center;
     transform: none;
-    box-shadow: none;
-    font: 18px Bar;
     padding: 0;
-    background: #120e30ac;
-    border: 2px solid #fff9;
-    border-radius: 15px;
-    color: white;
-    width: 14vw;
-    height: clamp(44px, 13vh, 80px);
-    user-select: none;
+    pointer-events: auto;
     touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+    font: clamp(16px, 4.5vw, 21px) Bar;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    background: linear-gradient(#30264bea, #140e2be8);
+    box-shadow:
+      inset 0 -3px #0c071955,
+      0 2px 4px #100b2455;
+    border: 1.5px solid #fff9;
+    border-radius: 16px;
+    color: #fff;
   }
-  #touch button:active {
-    background: #e64056;
+  #touch [data-key="ArrowLeft"] {
+    grid-area: left;
+  }
+  #touch [data-key="ArrowRight"] {
+    grid-area: right;
+  }
+  #touch [data-key="Space"] {
+    grid-area: drift;
+  }
+  #touch [data-key="ShiftLeft"] {
+    grid-area: boost;
+    background: #ffda47;
+    color: #231437;
+    border-color: #ffed9b;
+  }
+  #touch [data-key="ArrowDown"] {
+    grid-area: brake;
+    background: #a42948e8;
+    border-color: #ff9d98;
+  }
+  #touch [data-key="ArrowUp"] {
+    grid-area: gas;
+    background: #13755ee8;
+    border-color: #80fac6;
+  }
+  #touch svg {
+    width: 30px;
+    height: 30px;
+    pointer-events: none;
+  }
+  #hud #touch button.held,
+  #pause:active {
+    background: #fff4cf;
+    color: #211638;
+    border-color: white;
+    box-shadow: inset 0 3px 6px #39183955;
   }
   #pause {
-    display: block;
-    pointer-events: auto;
-    top: 4%;
-    right: 2%;
-    width: 40px;
-    height: 34px;
+    top: var(--top);
+    right: var(--right);
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
   }
   #hud #speed,
   #power,
   #radio {
-    bottom: 19%;
+    bottom: var(--above);
+  }
+  #hud #radio {
+    left: var(--left);
+    max-width: 30%;
+    font-size: 14px;
+    text-align: left;
+  }
+  #hud #power {
+    right: var(--right);
+    width: 24%;
+  }
+  #hud #power small {
+    font-size: 12px;
   }
   #hud #route {
-    right: 15%;
-    top: 5%;
-    max-width: 21%;
+    right: calc(var(--right) + 52px);
+    top: calc(var(--top) + 3px);
+    max-width: 23%;
+    font-size: 12px;
   }
-  body.play #sound {
-    display: none;
+  #hud #clock {
+    top: var(--top);
+    font-size: clamp(24px, 7vw, 34px);
   }
-  #touch.one {
-    width: 76%;
-    right: 0;
+  #hud #rank {
+    left: var(--left);
+    top: var(--top);
+    max-width: 31%;
+    line-height: 1.05;
+    text-align: left;
   }
-  #touch.one button {
-    width: 12vw;
+  #rank small {
+    font-size: 10px;
   }
   #banner {
-    font-size: 4vw;
-  }
-  #rank {
-    max-width: 30%;
+    font-size: clamp(15px, 4vw, 22px);
   }
   .links button {
     font-size: 16px;
   }
   main {
     font-size: min(15vw, 15vh);
+  }
+  #hud #touch.one {
+    left: auto;
+    width: min(84%, 340px);
+    grid-template-columns: repeat(2, 1fr) 0 repeat(2, 1fr);
+    gap: 6px;
+  }
+}
+@media (any-pointer: coarse) and (orientation: landscape),
+  (max-width: 760px) and (orientation: landscape) {
+  #hud {
+    --key: clamp(44px, 13vh, 64px);
+    --gap: 6px;
+    --bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    --zone: min(20%, 96px);
+  }
+  #hud #touch {
+    grid-template-columns: var(--zone) var(--zone) 1fr var(--zone) var(--zone);
+  }
+  #hud #speed {
+    bottom: var(--bottom);
+  }
+  #hud #power {
+    width: 17%;
+  }
+  #hud:has(#touch.one) #speed {
+    bottom: var(--above);
+  }
+  #touch button {
+    font-size: 17px;
+  }
+}
+@media (max-width: 365px) and (orientation: portrait) {
+  #hud #route {
+    right: var(--right);
+    top: calc(var(--top) + 50px);
+    max-width: 34%;
   }
 }
 @media (max-height: 540px) {

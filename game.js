@@ -82,6 +82,7 @@ function screen(m, heading, html) {
   panel.querySelector("button")?.focus({ preventScroll: true });
 }
 function home() {
+  releaseAll();
   demo = false;
   mode = "title";
   menu.hidden = false;
@@ -198,6 +199,11 @@ function setup(daily = false) {
     btn("Race  ›", "race") +
       btn("♫ " + stations[station], "channel", true) +
       btn("Enable tilt", "tilt", true) +
+      btn(
+        lite ? "Reload for 3D" : "Race in lightweight mode",
+        "graphics",
+        true,
+      ) +
       btn("Back", "back", true) +
       "<p><strong>12 KM &nbsp; • &nbsp; 10 RACERS &nbsp; • &nbsp; PAR 3:32</strong></p><p>Downtown LA → Hollywood Split → Valley Line → Conejo Descent → Ventura River → Rincon Point → Gaviota Pass</p><p>Beat the clock to win. Drift and pass close to charge boost. Hit the bridge jump at 90 mph or more.</p><p>" +
       help +
@@ -206,6 +212,17 @@ function setup(daily = false) {
   );
   radio(0);
   $("#race").onclick = () => start();
+  $("#graphics").onclick = () => {
+    const url = new URL(location.href);
+    if (lite) {
+      url.searchParams.delete("graphics");
+      location.assign(url.href);
+      return;
+    }
+    lite = true;
+    render = undefined;
+    start();
+  };
   $("#back").onclick = home;
   $("#channel").onclick = () => radio();
   $("#tilt").onclick = async () => {
@@ -244,7 +261,42 @@ function category(day) {
       : "standard")
   );
 }
+let lite = new URLSearchParams(location.search).get("graphics") === "lite";
+let lost = false;
+$("canvas").addEventListener("webglcontextlost", () => {
+  lost = true;
+});
+function loadingError(err) {
+  console.error(err);
+  demo = false;
+  hud.hidden = true;
+  rev(null);
+  screen(
+    "error",
+    "PIT STOP",
+    "<p>The race couldn't start. Reload to try again with lightweight graphics.</p>" +
+      btn("Try lightweight mode", "lite") +
+      btn("Title", "back", true),
+  );
+  $("#lite").onclick = () => {
+    const url = new URL(location.href);
+    url.searchParams.set("graphics", "lite");
+    location.assign(url.href);
+  };
+  $("#back").onclick = home;
+}
+async function useLite() {
+  lite = true;
+  render = (await import("./lite.js")).render;
+}
 async function start(isDemo = false) {
+  try {
+    await loadRace(isDemo);
+  } catch (err) {
+    loadingError(err);
+  }
+}
+async function loadRace(isDemo) {
   demo = isDemo;
   keys = {};
   mode = "loading";
@@ -253,18 +305,15 @@ async function start(isDemo = false) {
   hud.hidden = false;
   document.body.className = "play";
   $("#banner").textContent = "LOADING 101…";
-  try {
-    render ??= (await import("./view.js")).render;
-  } catch (err) {
-    console.error(err);
-    screen(
-      "error",
-      "WEBGL 2",
-      "<p>Enable hardware acceleration and reload to play.</p>" +
-        btn("Back", "back"),
-    );
-    $("#back").onclick = home;
-    return;
+  if (!render) {
+    if (lite) await useLite();
+    else
+      try {
+        render = (await import("./view.js?v=mobile3")).render;
+      } catch (err) {
+        console.warn("Switching to Canvas graphics", err);
+        await useLite();
+      }
   }
   if (mode !== "loading") return;
   g = Rush.create({ ...opts, daily: day });
@@ -287,6 +336,7 @@ async function start(isDemo = false) {
   acc = 0;
 }
 function pause() {
+  releaseAll();
   mode = "paused";
   keys = {};
   rev(null);
@@ -378,6 +428,7 @@ async function board(group = category(0)) {
     );
 }
 function result() {
+  releaseAll();
   if (demo) return home();
   rev(null);
   keys = {};
@@ -553,16 +604,49 @@ document.addEventListener(
   },
   true,
 );
+// Each thumb owns a separate control. Release it even if Safari cancels the gesture.
+const pressed = new Map();
+function release(id) {
+  const b = pressed.get(id);
+  if (!b) return;
+  pressed.delete(id);
+  if (!Array.from(pressed.values()).includes(b)) {
+    b.classList.remove("held");
+    keys[b.dataset.key] = false;
+  }
+}
 document.querySelectorAll("[data-key]").forEach((b) => {
   b.onpointerdown = (e) => {
+    if (mode !== "race") return;
+    e.preventDefault();
     b.setPointerCapture(e.pointerId);
+    pressed.set(e.pointerId, b);
+    b.classList.add("held");
     keys[b.dataset.key] = true;
   };
-  b.onlostpointercapture = () => (keys[b.dataset.key] = false);
+  b.onpointerup =
+    b.onpointercancel =
+    b.onlostpointercapture =
+      (e) => release(e.pointerId);
 });
+function releaseAll() {
+  for (const id of pressed.keys()) release(id);
+}
+window.addEventListener("blur", releaseAll);
+window.addEventListener("orientationchange", releaseAll);
+// Privacy settings and embedded browsers can deny gamepad access.
+let padDenied = false;
+function gamepad() {
+  if (padDenied) return;
+  try {
+    return navigator.getGamepads?.()[0];
+  } catch {
+    padDenied = true;
+  }
+}
 function input() {
-  const p = navigator.getGamepads?.()[0],
-    buttons = p?.buttons.map((b) => b.pressed) || [];
+  const p = gamepad(),
+    buttons = p ? Array.from(p.buttons, (b) => b.pressed) : [];
   buttons.forEach((on, i) => {
     if (!on || pad[i]) return;
     if (demo) {
@@ -659,7 +743,32 @@ function step(bits) {
   if (g.done) result();
 }
 function draw() {
-  render(g, view, keys.KeyB || pad[11], opts.motion ? 0 : count / 180, ghost);
+  try {
+    if (lost && !lite) throw Error("Graphics context lost");
+    render(
+      g,
+      view,
+      !!(keys.KeyB || pad[11]),
+      opts.motion ? 0 : count / 180,
+      ghost,
+    );
+  } catch (err) {
+    if (lite) throw err;
+    console.warn("Switching to Canvas graphics", err);
+    mode = "loading";
+    $("#banner").textContent = "SWITCHING GRAPHICS…";
+    useLite()
+      .then(() => {
+        if (mode !== "loading") return;
+        mode = "race";
+        prev = performance.now();
+        acc = 0;
+        announce("LIGHTWEIGHT MODE", 60);
+        draw();
+      })
+      .catch(loadingError);
+    return;
+  }
   hud.classList.toggle("cockpit", view === 2 && !keys.KeyB && !pad[11]);
   if (demo) return;
   rev(g);
@@ -694,7 +803,7 @@ function draw() {
   hud.classList.toggle("boost", g.nitro && !opts.motion);
   hud.classList.toggle("hit", g.spin > 0 && !opts.flash);
 }
-function frame(now) {
+function runFrame(now) {
   const dt = Math.min(250, now - prev);
   prev = now;
   if (
@@ -714,9 +823,16 @@ function frame(now) {
       acc -= 1000 / 60;
     }
     if (mode === "race") draw();
-  } else if (g || navigator.getGamepads?.()[0]) {
+  } else if (g || gamepad()) {
     if (!g) g = Rush.create();
     input();
+  }
+}
+function frame(now) {
+  try {
+    runFrame(now);
+  } catch (err) {
+    loadingError(err);
   }
   requestAnimationFrame(frame);
 }
