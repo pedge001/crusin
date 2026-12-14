@@ -1,29 +1,51 @@
 // Shared 60 Hz simulation. Distances in metres, speed in m/s.
-const Rush = (() => {
+function makeTrack(canyon) {
   const { sin, cos, min, max, abs, floor, round } = Math;
   const clamp = (v, l, h) => min(h, max(l, v));
-  const segments = [0, 1000, 2000, 3000, 4800, 6300, 7900, 10100, 11000];
-  const names = [
-    "Four Level • Los Angeles",
-    "Hollywood Freeway",
-    "Cahuenga Pass",
-    "San Fernando Valley",
-    "Conejo Grade",
-    "Oxnard Plain",
-    "Rincon Coast",
-    "Santa Barbara",
-    "Gaviota Canyon",
-  ];
-  const gates = [3000, 4800, 6300, 7900, 10100, 12000],
-    bonus = [38, 32, 34, 46, 40, 0];
-  const posts = [
-    "Hollywood Split",
-    "Valley Line",
-    "Conejo Descent",
-    "Ventura River",
-    "Rincon Point",
-    "Gaviota Pass",
-  ];
+  const segments = canyon
+    ? [0, 1400, 2700, 3900, 5300, 6300]
+    : [0, 1000, 2000, 3000, 4800, 6300, 7900, 10100, 11000];
+  const names = canyon
+    ? [
+        "Arizona • Canyon Rim",
+        "New Mexico • Shiprock",
+        "Colorado • Wolf Creek",
+        "High Plains",
+        "Wyoming • Bighorns",
+        "South Dakota • Black Hills",
+      ]
+    : [
+        "Four Level • Los Angeles",
+        "Hollywood Freeway",
+        "Cahuenga Pass",
+        "San Fernando Valley",
+        "Conejo Grade",
+        "Oxnard Plain",
+        "Rincon Coast",
+        "Santa Barbara",
+        "Gaviota Canyon",
+      ];
+  const gates = canyon
+      ? [1400, 2700, 3900, 5300, 6300, 7300]
+      : [3000, 4800, 6300, 7900, 10100, 12000],
+    bonus = canyon ? [22, 22, 22, 22, 22, 0] : [38, 32, 34, 46, 40, 0];
+  const posts = canyon
+    ? [
+        "Monument Valley",
+        "High Desert",
+        "Wolf Creek Pass",
+        "High Plains",
+        "Bighorn Crossing",
+        "Mount Rushmore",
+      ]
+    : [
+        "Hollywood Split",
+        "Valley Line",
+        "Conejo Descent",
+        "Ventura River",
+        "Rincon Point",
+        "Gaviota Pass",
+      ];
   const handles = [
     "Lupe",
     "Gridlock",
@@ -41,17 +63,36 @@ const Rush = (() => {
     return 0;
   }
   const lanes = (s) =>
-    [6, 6, 4, 6, 4, 4, 4, 4, 3][segment(s)] - (s > 11540 ? 1 : 0);
+    canyon
+      ? [4, 4, 3, 4, 2, 2][segment(s)]
+      : [6, 6, 4, 6, 4, 4, 4, 4, 3][segment(s)] - (s > 11540 ? 1 : 0);
   function width(s) {
     let w = lanes(s) * 1.85;
-    for (const z of [2000, 3000, 4800, 11000, 11540])
+    for (const z of canyon
+      ? [2700, 3900, 5300]
+      : [2000, 3000, 4800, 11000, 11540])
       if (abs(s - z) < 80)
         w =
           1.85 *
           (lanes(z - 1) + ((lanes(z + 1) - lanes(z - 1)) * (s - z + 80)) / 160);
+    if (canyon)
+      for (const [start, end] of tunnels)
+        w -= 0.47 * hill(s, start - 45, start) * (1 - hill(s, end, end + 45));
     return w;
   }
   function x(s) {
+    if (canyon) {
+      const bell = (a, b) => hill(s, a - 140, a) * (1 - hill(s, b, b + 140));
+      const u = Math.min(s, 7140);
+      const fade = 1 - hill(s, 6370, 6590);
+      return (
+        fade *
+        (16 * sin(u / 170) +
+          bell(0, 720) * 15 * sin(u / 93) +
+          bell(2700, 3890) * 20 * sin(u / 79) +
+          bell(5290, 7050) * (19 * sin(u / 68) + 6 * sin(u / 44)))
+      );
+    }
     return (
       28 * sin(s / 142) +
       12 * sin(s / 85) +
@@ -63,6 +104,18 @@ const Rush = (() => {
     return clamp((s - a) / (b - a), 0, 1);
   }
   function y(s) {
+    if (canyon)
+      return (
+        2 * sin(s / 210) -
+        25 * hill(s, 330, 1040) +
+        45 * hill(s, 2690, 3350) -
+        38 * hill(s, 3350, 3900) +
+        26 * hill(s, 5250, 5670) -
+        28 * hill(s, 5670, 6190) +
+        22 * hill(s, 6310, 6630) -
+        19 * hill(s, 6640, 6940)
+      );
+
     return (
       3 * sin(s / 175) +
       35 * (hill(s, 1920, 2660) - hill(s, 2660, 3050)) +
@@ -71,24 +124,175 @@ const Rush = (() => {
     );
   }
   const yaw = (s) => Math.atan((x(s + 2) - x(s - 2)) / 4);
-  const cuts = [
-    [2370, 2590, 1],
-    [5120, 5530, -1],
-    [6550, 6800, 1],
-    [8610, 8900, -1],
+  // The simulation uses distance and lateral offset. Wrap the bridge deck
+  // around one turn, joining the approach and exit on a shared tangent.
+  const bridgeStart = 6640,
+    bridgeEnd = 6940,
+    bridgeRadius = (bridgeEnd - bridgeStart) / (2 * Math.PI);
+  function bridgeAngle(s) {
+    return canyon ? clamp((s - bridgeStart) / bridgeRadius, 0, 2 * Math.PI) : 0;
+  }
+  function world(s, d = 0) {
+    const u = x(s) + d;
+    if (!canyon || s <= bridgeStart) return [u, -s];
+    if (s >= bridgeEnd) return [u, -s + bridgeEnd - bridgeStart];
+    const a = bridgeAngle(s);
+    return [
+      bridgeRadius + (u - bridgeRadius) * cos(a),
+      -bridgeStart + (u - bridgeRadius) * sin(a),
+    ];
+  }
+  const cuts = canyon
+    ? [
+        [3290, 3360, 1],
+        [1440, 1590, 1],
+        [2360, 2560, -1],
+        [5650, 5770, 1],
+      ]
+    : [
+        [2370, 2590, 1],
+        [5120, 5530, -1],
+        [6550, 6800, 1],
+        [8610, 8900, -1],
+      ];
+  const jumps = canyon ? [335, 3350, 3640] : [2660, 5620, 7260];
+  const obstacles = canyon
+    ? [
+        [420, 6, "rock"],
+        [815, -6, "rock"],
+        [2880, 4, "rock"],
+        [3520, -4, "rock"],
+        [5915, 3, "rock"],
+        [6810, -3, "rock"],
+      ]
+    : [
+        [3610, 2, "water"],
+        [11240, -2, "rock"],
+        [11365, 3, "rock"],
+        [11505, -1, "rock"],
+      ];
+  if (!canyon)
+    for (let i = 0; i < 12; i++)
+      obstacles.push(
+        [5050 + i * 33, -5.7 + (i % 3) * 0.4, "cone"],
+        [6950 + i * 19, 6 - i * 0.24, "barrel"],
+      );
+  const total = gates[5];
+  const tunnels = canyon
+    ? [
+        [3070, 3270],
+        [6450, 6530],
+        [7150, 7300],
+      ]
+    : [[11700, 11830]];
+  const tunnelAt = (s) => tunnels.some(([a, b]) => s >= a && s < b);
+  const crossings = canyon
+    ? [5410, 5600, 5800, 5990, 6190, 6370, 6620, 6850, 7060]
+    : [];
+  const challenges = [
+    "Dust front",
+    "Midnight",
+    "Snow grip",
+    "Wildlife rush",
+    "Plains sprint",
   ];
-  const jumps = [2660, 5620, 7260];
-  const obstacles = [
-    [3610, 2, "water"],
-    [11240, -2, "rock"],
-    [11365, 3, "rock"],
-    [11505, -1, "rock"],
+  function weather(g) {
+    const s = g.s,
+      mode = g.modifier;
+    const dust = (s > 1765 && s < 2430) || mode === 0;
+    const snow = (s >= 5300 && s < 7150) || mode === 2;
+    const night = s >= 5300 || mode === 1;
+    return { dust, snow, night, wind: s > 4150 && s < 5050 };
+  }
+  const hazards = [
+    [1910, 1, "brush"],
+    [2240, -1, "brush"],
+    [2830, 1, "rock"],
+    [3710, -1, "rock"],
+    [4515, -1, "brush"],
+    [4855, -1, "brush"],
+    [5505, 1, "rock"],
+    [6110, -1, "rock"],
   ];
-  for (let i = 0; i < 12; i++)
-    obstacles.push(
-      [5050 + i * 33, -5.7 + (i % 3) * 0.4, "cone"],
-      [6950 + i * 19, 6 - i * 0.24, "barrel"],
-    );
+  function canyonStep(g, old, emit) {
+    const s = g.s;
+    for (const [z, msg] of [
+      [1580, "Entering New Mexico"],
+      [2700, "Entering Colorado"],
+      [4420, "Entering Wyoming"],
+      [6300, "Entering South Dakota"],
+      [1720, "Dust storm ahead"],
+      [3000, "Tunnel ahead"],
+      [4030, "Crosswind"],
+      [5180, "Snow • reduced grip"],
+      [6525, "Spiral bridge • drift right"],
+      [7020, "Iron Mountain Road"],
+    ]) {
+      if (old < z && s >= z) emit(msg);
+    }
+    g.debris = [];
+    for (const item of g.hazards) {
+      const { z, side, type } = item;
+      if (z - s > 173 || z - s < -22) continue;
+      if (!item.start) {
+        item.start = g.t;
+        if (type === "rock") emit("Rockfall ahead!");
+      }
+      const age = (g.t - item.start) / 60;
+      const d = side * (width(z) + 3 - (age * (width(z) + 3)) / 2.8);
+      if (abs(d) > width(z) + 4) continue;
+      g.debris.push({ s: z, d, type, age });
+      if (!item.hit && abs(z - s) < 1.5 && abs(g.d - d) < 1.47 && g.h < 0.8) {
+        item.hit = true;
+        g.v *= type === "rock" ? 0.72 : 0.94;
+        g.push = -side * 3;
+        emit(type === "rock" ? "Rockfall!" : "Tumbleweed!");
+      }
+    }
+    g.herd = [];
+    for (const e of g.encounters) {
+      const delta = e.z - s;
+      if (delta > (g.opts.early ? 186 : 125) || delta < -64) continue;
+      if (!e.warn) {
+        emit("Wildlife!");
+        e.warn = true;
+      }
+      if (delta > 116) continue;
+      if (!e.start) e.start = g.t;
+      const age = (g.t - e.start) / 60,
+        jam = e.z === 6620 || e.z === 7060 || g.modifier === 3;
+      const side = e.side;
+      const d =
+        side *
+        (jam ? 1.68 + max(0, age - 3.7) * 6 : clamp(6.4 - age * 4.1, -9, 8));
+      for (let k = 0; k < (jam ? 2 : 1); k++) {
+        const animal = {
+          s: e.z + 2.7 * k,
+          d: d + side * k * 0.8,
+          bison: e.z > 6300,
+          side,
+          age,
+        };
+        if (e.hit) animal.d += side * (g.t - e.hit) * 0.16;
+        if (abs(animal.d) < 10) g.herd.push(animal);
+        if (
+          !e.hit &&
+          abs(animal.s - s) < 2.3 &&
+          abs(animal.d - g.d) < 2.05 &&
+          g.h < 1
+        ) {
+          e.hit = g.t;
+          g.v *= 0.71;
+          g.push = -side * 3;
+          emit("Wildlife • slow down");
+        }
+      }
+      if (!e.hit && old < e.z + 5 && s >= e.z + 5) {
+        g.clean++;
+        emit("Clean pass!");
+      }
+    }
+  }
   function create(opts = {}) {
     const seed = opts.daily ? Number(opts.daily) % 997 : 1;
     return {
@@ -97,7 +301,19 @@ const Rush = (() => {
       v: 0,
       h: 0,
       t: 0,
-      time: 65 * (opts.easy ? 1.3 : 1),
+      track: canyon ? "canyon" : "coast",
+      modifier: canyon && opts.daily ? Number(opts.daily) % 5 : -1,
+      clean: 0,
+      debris: [],
+      hazards: canyon
+        ? hazards.map(([z, side, type]) => ({ z, side, type }))
+        : [],
+      herd: [],
+      encounters: crossings.map((z, i) => ({
+        z,
+        side: (seed + i) % 2 ? 1 : -1,
+      })),
+      time: (canyon ? 30 : 65) * (opts.easy ? 1.3 : 1),
       gate: 0,
       seg: 0,
       rank: 10,
@@ -135,7 +351,12 @@ const Rush = (() => {
   // Coordinates are (distance along the course, horizontal lane offset).
   // Project both bodies onto a common road tangent and normal. A simple
   // lane-distance check misses corners on bends and during a drift.
-  const patrol = Object.freeze({ s: 4100, d: 12, v: 0, fixed: true });
+  const patrol = Object.freeze({
+    s: canyon ? 4610 : 4100,
+    d: canyon ? 8.5 : 12,
+    v: 0,
+    fixed: true,
+  });
   function bodyAngle(g, spin = g.spin) {
     return (
       g.turn * (g.slide ? 0.48 : 0.115) -
@@ -153,7 +374,9 @@ const Rush = (() => {
       sn = sin(heading);
     const dx = x(b.s) + b.d - x(a.s) - a.d;
     const across = dx * c - ds * sn,
-      along = ds * c + dx * sn;
+      along =
+        (ds * c + dx * sn) *
+        (canyon && a.s >= bridgeStart && a.s < bridgeEnd ? 0.85 : 1);
     let lateral = 0,
       forward = 0;
     for (const car of [a, b]) {
@@ -176,7 +399,10 @@ const Rush = (() => {
       forward += l;
     }
     const side = (lateral - abs(across)) / c;
-    const end = (forward - abs(along)) * c;
+    const end =
+      (forward - abs(along)) *
+      c *
+      (canyon && a.s >= bridgeStart && a.s < bridgeEnd ? 1 / 0.85 : 1);
     if (side <= 0 || end <= 0) return;
     return { side, end, across, along };
   }
@@ -211,7 +437,7 @@ const Rush = (() => {
           if (!lateral && closing > 0) {
             const impulse = closing * (front.truck ? 0.61 : 0.78);
             front.v = min(
-              front.ai ? 65 * 1.08 : front === g ? 81.25 : 69,
+              front.ai ? 65 * (canyon ? 1.05 : 1.08) : front === g ? 81.25 : 69,
               front.v + impulse,
             );
             rear.v = max(0, front.v - min(2, closing * 0.09));
@@ -317,6 +543,9 @@ const Rush = (() => {
       g.lastGas = g.t;
     }
     g.prev = bits;
+    const climate = canyon ? weather(g) : null;
+    const grade = canyon ? (y(g.s + 8) - y(g.s)) / 8 : 0;
+    const grip = climate?.snow ? 0.75 : climate?.dust ? 0.92 : 1;
     const w = width(g.s),
       edge = abs(g.d) - w;
     const cut = cuts.find(
@@ -338,10 +567,11 @@ const Rush = (() => {
       g.boost -= dt * 27;
       if (g.boost <= 0) g.lock = 1.5;
     }
-    const curve = (yaw(g.s + 12) - yaw(g.s)) / 12;
+    const spiral = canyon && g.s >= bridgeStart && g.s < bridgeEnd;
+    const curve = (yaw(g.s + 12) - yaw(g.s)) / 12 + (spiral ? 0.011 : 0);
     const assist =
       opts.assist === "strong" ? 0.4 : opts.assist === "off" ? 1 : 0.77;
-    g.turn += (steer - g.turn) * (g.slip ? 0.045 : 0.21);
+    g.turn += (steer - g.turn) * (g.slip ? 0.045 : 0.21) * grip;
     if (!g.spin) {
       let acc =
         brake && !g.slide
@@ -349,6 +579,15 @@ const Rush = (() => {
           : gas || g.nitro || g.mini
             ? 10.8 - g.v * 0.119
             : -6;
+      if (canyon) {
+        if (gas && !brake) acc += g.s < 160 ? 7.8 : g.v < 57 ? 1.2 : 0;
+        if (spiral && g.v > 44 && !g.slide) acc -= 8;
+        acc -= grade * 17;
+        if (climate.wind)
+          g.d += dt * 0.64 * (g.modifier === 4 ? 1.35 : 1) * min(1, g.v / 15);
+        if (opts.brake && g.s > 5300 && abs(curve) > 0.003 && g.v > 48)
+          acc = -19;
+      }
       if (g.nitro || g.mini) acc += 16;
       if (g.slide) acc -= 3;
       if (g.off) acc -= g.v * 0.16 + 1;
@@ -356,7 +595,9 @@ const Rush = (() => {
       g.v = clamp(
         g.v + acc * dt,
         0,
-        g.nitro || g.mini ? 81.25 : max(65, g.v - 14 * dt),
+        g.nitro || g.mini
+          ? 81.25
+          : max(65 + clamp(-grade * 48, 0, 3.25), g.v - 14 * dt),
       );
       const pull =
         steer || opts.assist === "off"
@@ -366,7 +607,7 @@ const Rush = (() => {
       g.d +=
         dt *
         min(1, g.v / 10) *
-        (g.turn * (g.slide ? 12 : 9.3) * (g.off ? 0.7 : 1) +
+        (g.turn * (g.slide ? 12 : 9.3) * (g.off ? 0.7 : 1) * grip +
           pull -
           curve * g.v * g.v * 0.32 * assist * (g.slide ? 0.36 : 1));
     }
@@ -394,7 +635,7 @@ const Rush = (() => {
     }
     for (const z of jumps)
       if (old < z && g.s >= z) {
-        if (z === 7260 && g.v < 40) {
+        if (!canyon && z === 7260 && g.v < 40) {
           crash("flip", 0);
           g.s = 7297;
           emit("Splash!");
@@ -422,7 +663,8 @@ const Rush = (() => {
           emit("Clipped " + k);
         }
       }
-    if (old < 4100 && g.s >= 4100 && g.v > 53)
+    if (canyon) canyonStep(g, old, emit);
+    if (!canyon && old < 4100 && g.s >= 4100 && g.v > 53)
       emit("Speed camera • Nice photo!");
     const seg = segment(g.s);
     if (seg !== g.seg) {
@@ -435,29 +677,44 @@ const Rush = (() => {
         j = segment(z),
         n = lanes(z),
         lane = (i * 7 + g.seed + floor(i / 4)) % n;
-      const truck = i % 5 === 1 || (j === 4 && i % 3 === 0);
-      if (abs(z - 7270) > 85 && z < 11970)
+      const truck = canyon
+        ? i % 6 === 1 || (j === 2 && i % 4 === 0)
+        : i % 5 === 1 || (j === 4 && i % 3 === 0);
+      if (canyon ? z < total - 100 : abs(z - 7270) > 85 && z < 11970)
         g.traffic.push({
           s: z,
           d: (((lane + 0.5) / n) * 2 - 1) * width(z),
           i,
           frac: ((lane + 0.5) / n) * 2 - 1,
-          v: truck ? 21 : 26 + ((i * 17) % 11),
+          v:
+            canyon && j >= 4 && i % 4 === 0
+              ? -24
+              : truck
+                ? 21
+                : 26 + ((i * 17) % 11),
           truck,
           van: !truck && i % 4 === 0,
         });
       g.next +=
-        [45, 32, 38, 31, 44, 67, 68, 51, 96][j] * (opts.daily ? 0.83 : 1);
+        (canyon
+          ? [51, 45, 68, 43, 90, 107][j]
+          : [45, 32, 38, 31, 44, 67, 68, 51, 96][j]) * (opts.daily ? 0.83 : 1);
     }
-    if (old < 4920 && g.s >= 4920)
+    if (!canyon && old < 4920 && g.s >= 4920)
       g.traffic.push({ s: 5550, d: -9, i: 900, v: -29, frac: -1.25 });
-    g.traffic = g.traffic.filter((a) => a.s > g.s - 115 && a.s < 12100);
+    g.traffic = g.traffic.filter((a) => a.s > g.s - 115 && a.s < total + 100);
     for (const a of g.traffic) {
       a.cruise ??= a.v;
-      a.v += clamp(a.cruise - a.v, -3 * dt, 4 * dt);
+      const slow =
+        canyon && a.v > 0 && crossings.some((z) => z > a.s && z - a.s < 75);
+      a.v += clamp((slow ? 13 : a.cruise) - a.v, -3 * dt, 4 * dt);
       a.s += a.v * dt;
-      const target =
-        a.frac * width(a.s) + (a.i % 7 === 2 ? 1.7 * sin(a.s / 70) : 0);
+      const target = canyon
+        ? a.v < 0
+          ? -1.8
+          : a.frac * width(a.s) +
+            (a.truck || a.s > 5300 ? 0 : 1.9 * sin(g.t / 90 + a.i * 13))
+        : a.frac * width(a.s) + (a.i % 7 === 2 ? 1.7 * sin(a.s / 70) : 0);
       a.d += clamp(target - a.d, -1.55 * dt, 1.55 * dt);
       if (a.truck && abs(a.d - g.d) < 1.6 && a.s - g.s > 6 && a.s - g.s < 27)
         g.boost += dt * 9;
@@ -465,13 +722,18 @@ const Rush = (() => {
     for (const a of g.rivals) {
       const gap = g.s - a.s;
       const factor =
-        g.s > 11400 || g.spin ? 1 : 1 + clamp(gap / 150, -1, 1) * 0.06;
-      const top = (57 - a.i * 1.04 + 2 * sin(a.s / 160 + a.i)) * factor;
+        g.s > total - 600 || g.spin
+          ? 1
+          : 1 + clamp(gap / 150, -1, 1) * (canyon ? 0.03 : 0.06);
+      const top =
+        (57 - a.i * 1.04 + 2 * sin(a.s / 160 + a.i)) *
+        factor *
+        (canyon ? 1.03 * (0.78 + 0.22 * grip) : 1);
 
       a.v = clamp(
         a.v + clamp(top - a.v, -15 * dt, (8 + a.i * 0.25) * dt),
         0,
-        65 * 1.08,
+        65 * (canyon ? 1.05 : 1.08),
       );
       let target = (width(a.s) - 1.5) * sin(a.s / (87 + a.i * 7) + a.i * 4);
       for (const b of [...g.traffic, ...g.rivals]) {
@@ -479,6 +741,7 @@ const Rush = (() => {
           continue;
         target = a.d + (a.d > b.d ? 3 : -3);
       }
+      if (canyon && a.i % 5 < 2 && gap < 0 && gap > -10) target = g.d;
       a.d += clamp(
         clamp(target, 1 - width(a.s), width(a.s) - 1) - a.d,
         -0.073,
@@ -487,7 +750,7 @@ const Rush = (() => {
       a.s += a.v * dt;
     }
     separate(g, crash);
-    for (const a of g.rivals) if (a.s >= 12000 && !a.finish) a.finish = g.t;
+    for (const a of g.rivals) if (a.s >= total && !a.finish) a.finish = g.t;
     for (const a of [...g.traffic, ...g.rivals]) {
       const delta = a.s - g.s,
         dx = g.d - a.d,
@@ -504,7 +767,7 @@ const Rush = (() => {
       if (delta > 8) a.passed = false;
     }
     g.rank = 1 + g.rivals.filter((a) => a.s > g.s).length;
-    if (g.s >= gates[g.gate]) {
+    if (g.s >= gates[g.gate] && (!canyon || g.time >= -1e-9)) {
       g.splits.push(g.t - g.splits.reduce((a, b) => a + b, 0));
       let add = bonus[g.gate] * (opts.easy ? 1.3 : 1);
       g.time += add;
@@ -514,10 +777,22 @@ const Rush = (() => {
       if (g.gate === 6) g.done = "finish";
     }
     g.boost = clamp(g.boost, 0, 100);
-    if (g.time <= 0 && !g.done) g.done = "timeout";
+    if (g.time <= (canyon ? 1e-9 : 0) && !g.done) g.done = "timeout";
   }
   return {
+    world,
+    bridgeAngle,
+    bridgeStart,
+    bridgeEnd,
+    version: canyon ? 1 : 3,
     create,
+    total,
+    canyonTrack: canyon,
+    weather,
+    tunnelAt,
+    tunnels,
+    crossings,
+    challenges,
     contact,
     bodyAngle,
     patrol,
@@ -537,5 +812,7 @@ const Rush = (() => {
     obstacles,
     clamp,
   };
-})();
+}
+const Rush = makeTrack(false);
+Rush.canyon = makeTrack(true);
 if (typeof module !== "undefined") module.exports = Rush;

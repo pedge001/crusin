@@ -122,7 +122,7 @@ export function speak(text) {
 }
 export function rev(g) {
   if (!ac) return;
-  const tunnel = g?.s > 11700 && g.s < 11830;
+  const tunnel = g && (g.track === "canyon" ? Rush.canyon : Rush).tunnelAt(g.s);
   echo.gain.setTargetAtTime(tunnel && !muted ? 0.4 : 0, ac.currentTime, 0.06);
   motor.frequency.value = g ? 43 + (g.v % 16) * 4 + g.v * 0.75 : 40;
   engine.gain.setTargetAtTime(

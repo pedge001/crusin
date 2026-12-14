@@ -1,10 +1,20 @@
-# Pacific Rush • Highway 101
+# Pacific Rush
+
+Choose **Play Game** to open track selection. Both routes are unlocked. Choose a card to start immediately, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
+
+## Highway 101
 
 Race a red sports sedan against nine rivals and the clock on an original, compressed 12 km route. Start at the Four Level Interchange in Los Angeles and reach Gaviota Pass after dark. Finish within the time limit to win. Place first in under 3:40 for gold. The route has five extensions, 65 seconds to start and 255 seconds total. The daily variant increases traffic and changes the lane seed at midnight UTC.
 
+## Grand Canyon Run
+
+This compressed 7.3 km race starts on the Arizona rim at sunrise. Drive through New Mexico dust, Wolf Creek Pass, the high plains, the Bighorns and the Black Hills. The last tunnel opens toward Mount Rushmore at night. Start with 30 seconds. Five gates add 22 seconds each. Par is 2:15.7.
+
+Finish before time expires for bronze. Silver requires a top-five finish under 2:15, gold a top-three finish under 2:10, and author first place under 2:05. Watch for drifting dust, rolling rocks and wildlife. Take the last right-hand spiral slowly or drift. The five daily variations change weather, crossings or wind. Reduce weather, raise night brightness, enable early warnings or replace wildlife with cones under Settings.
+
 ## Run
 
-Use Node 18 or newer. Run `npm start` and open http://localhost:3000 in a WebGL 2 browser. Run `npm test` for a deterministic route and replay check. No runtime packages or build step are required.
+Use Node 18 or newer. Run `npm start` and open http://localhost:3000 in a WebGL 2 browser. Run `npm test` for collision, timing and deterministic replay checks on both tracks. No runtime packages or build step are required.
 
 ## Controls
 
@@ -25,7 +35,7 @@ Submitting three initials sends the run inputs and settings to the same-origin N
 
 ## Assets
 
-The title illustration was generated for Pacific Rush. Vehicles, scenery and music use procedural geometry and Web Audio. Announcer speech depends on available browser voices. Font licenses and Three.js license accompany the assets. The bundled engine.js contains Three.js 0.180.0. To rebuild it after changing src/engine.js, install three@0.180.0 and esbuild locally, then run `npx esbuild src/engine.js --minify --bundle --format=esm --outfile=engine.js`.
+The cover and panoramic backdrops are generated illustrations for Pacific Rush. Vehicles, foliage, structures and roads are rendered procedurally. The 3D view uses a secondary camera for wet-road reflections and automatically scales down rendering on slow devices. The Canvas fallback shares the race simulation and uses simplified scenery. Music uses Web Audio. Announcer speech depends on available browser voices. Font licenses and Three.js license accompany the assets. The bundled engine.js contains Three.js 0.180.0. To rebuild it after changing src/engine.js, install three@0.180.0 and esbuild locally, then run `npx esbuild src/engine.js --minify --bundle --format=esm --outfile=engine.js`.
 
 ## Play online
 
@@ -33,7 +43,7 @@ https://pedge001.github.io/crusin/
 
 ## Safari and lightweight graphics
 
-No database is needed to race. Open the hosted game in a browser, select Start Race, then Race. If the 3D view stays blank, choose Race in lightweight mode on the setup screen or append `?graphics=lite` to the game URL. This uses Canvas 2D with the same physics, checkpoints, input and scoring. WebGL initialization and context failures switch to this renderer automatically. The server and new client files, including lite.js, belong together in the project root.
+No database is needed to race. Open the hosted game in a browser, select Play Game and choose a track. If the 3D view stays blank, choose Race options and Race in lightweight mode on the track selection screen or append `?graphics=lite` to the game URL. This uses Canvas 2D with the same physics, checkpoints, input and scoring. WebGL initialization and context failures switch to this renderer automatically. The server and new client files, including lite.js, belong together in the project root.
 
 ## Play online
 

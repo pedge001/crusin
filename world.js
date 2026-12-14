@@ -1,0 +1,269 @@
+import * as T from "./engine.js?v=summit1";
+const load = new T.TextureLoader();
+export const photos = Object.fromEntries(
+  ["canyon", "coast", "finish", "memorial", "hero"].map((id) => [
+    id,
+    load.load(id + ".webp?v=summit1"),
+  ]),
+);
+// Independent channels for aggregate, ripples and surface roughness.
+const tile = document.createElement("canvas");
+tile.width = tile.height = 512;
+const ctx = tile.getContext("2d"),
+  image = ctx.createImageData(512, 512);
+let seed = 97;
+for (let i = 0; i < image.data.length; i++)
+  image.data[i] =
+    i % 4 === 3 ? 255 : (seed = Math.imul(1664525, seed) + 1013904223) >>> 24;
+ctx.putImageData(image, 0, 0);
+const grain = new T.CanvasTexture(tile);
+grain.wrapS = grain.wrapT = T.RepeatWrapping;
+grain.anisotropy = 4;
+const reflected = new T.PerspectiveCamera(),
+  target = new T.WebGLRenderTarget(768, 432);
+const U = {
+  grit: { value: grain },
+  panorama: { value: photos.coast },
+  monument: { value: photos.finish },
+  reveal: { value: 0 },
+  darkness: { value: 0 },
+  daylight: { value: 0 },
+  dust: { value: 0 },
+  snow: { value: 0 },
+  mirrorMap: { value: target.texture },
+  vp: { value: new T.Matrix4() },
+  wet: { value: 1 },
+  fogTint: { value: new T.Color() },
+  fogEnd: { value: 380 },
+  car: { value: new T.Vector3() },
+  lamps: { value: 1 },
+  urban: { value: 0 },
+};
+export const sky = new T.Mesh(
+  new T.SphereGeometry(535, 48, 28),
+  new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    uniforms: U,
+    vertexShader:
+      "varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec3 v;
+ uniform sampler2D panorama,monument,grit;
+ uniform float darkness,dust,reveal,snow,daylight;
+ void main(){
+ vec3 n=normalize(v);
+ vec2 uv=vec2(.5+atan(n.x,abs(n.z))*.44,.417+asin(n.y)*.87);
+ vec3 c=texture2D(panorama,uv).rgb;
+ float clouds=dot(c,vec3(.22,.56,.22));
+ vec3 day=mix(vec3(.99,.85,.67),vec3(.15,.49,.86),smoothstep(-.07,.46,n.y));
+ c=mix(c,mix(day,vec3(1.),smoothstep(.36,.93,clouds)*.64),daylight*smoothstep(-.11,.026,n.y));
+ c*=mix(vec3(1.),vec3(.72,.44,.53),darkness);
+ float stars=smoothstep(.986,1.,texture2D(grit,uv*1.7).g)*.76;
+ vec3 night=mix(vec3(.24,.29,.42),vec3(.016,.04,.10),smoothstep(-.11,.44,n.y))+stars;
+ c=mix(c,night,smoothstep(.35,.97,darkness)*.96);
+ c=mix(c,texture2D(monument,vec2(.5+atan(n.x,abs(n.z))*.93,.282+asin(n.y)*1.5)).rgb,reveal*smoothstep(.83,.99,-n.z));
+ gl_FragColor=vec4(mix(c,vec3(.78,.49,.31),dust*.88),1.);
+ }`,
+  }),
+);
+const road = new T.ShaderMaterial({
+  uniforms: U,
+  side: T.DoubleSide,
+  vertexShader: `
+attribute vec3 track;attribute float station;varying float distanceOnRoad;
+varying vec3 path,p;
+varying vec4 reflected;
+uniform mat4 vp;
+void main(){
+distanceOnRoad=station;path=track;p=position;
+reflected=vp*vec4(position,1.);
+gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+}`,
+  fragmentShader: `
+varying vec3 path,p;varying float distanceOnRoad;
+varying vec4 reflected;
+uniform sampler2D grit,mirrorMap;
+uniform float fogEnd,darkness,wet,lamps,dust,snow,urban;
+uniform vec3 fogTint,car;
+void main(){
+ float d=path.x,w=path.y,s=distanceOnRoad;
+ float z=length(p-cameraPosition);
+ vec2 uv=vec2(d,s);
+ vec3 fine=texture2D(grit,uv*.09).rgb;
+ float coarse=texture2D(grit,uv*.008).g;
+ float pools=texture2D(grit,uv*vec2(.0016,.00085)).r;
+ float gritVal=(fine.r-.5)*.16+(coarse-.5)*.085+(pools-.5)*.088;
+ float lane=(d/w+1.)*.5*path.z;
+ float tracks=abs(abs(fract(lane)-.5)-.235);
+ float edge=w-abs(d);
+ vec3 tar=vec3(.218,.21,.213)+gritVal-.04*(1.-smoothstep(.02,.113,tracks));
+ tar*=1.-.33*smoothstep(w-1.5,w,abs(d));
+ float aa=min(.19,.42*fwidth(d)+.006);
+ float line=1.-smoothstep(.079-aa,.079+aa,abs(edge-.26));
+ float divider=1.-smoothstep(.076-aa,.076+aa,abs(fract(lane+.5)-.5)*3.7);
+ divider*=step(.45,edge)*step(mod(s,10.),3.85);
+ vec3 paint=d<0.&&line>.0?vec3(1.,.67,.19):vec3(.87,.86,.79);
+ tar=mix(tar,paint+gritVal,max(line,divider)*(.8+.19*fine.b));
+ tar=mix(tar,vec3(.83,.88,.93)+gritVal,snow*smoothstep(.14,.34,tracks+.14*coarse)*.64);
+ float light=1.-.62*darkness;
+ float forwardDist=s-car.y;
+ float u=d-car.x;
+ float beam=(1.-smoothstep(1.,4.+max(0.,forwardDist)*.14,abs(u)))*smoothstep(1.,6.,forwardDist)*(1.-smoothstep(12.,56.,forwardDist));
+ vec3 base=tar*(light+lamps*beam*1.15*vec3(.85,.95,1.));
+ float fresnel=pow(1.-clamp(abs(p.y-cameraPosition.y)/z,0.,1.),3.);
+ vec2 st=reflected.xy/max(.001,reflected.w)*.5+.5;
+ float rough=.004+.024*(1.-pools)+.008*coarse;
+ st+=vec2((fine.r-.5)*.23,(fine.b-.5)*1.6+coarse-.5)*rough;
+ vec2 blur=vec2(.0014,rough*.61);
+ vec3 shine=texture2D(mirrorMap,st).rgb*.4;
+ shine+=.15*(texture2D(mirrorMap,st+blur).rgb+texture2D(mirrorMap,st-blur).rgb+texture2D(mirrorMap,st+blur*2.).rgb+texture2D(mirrorMap,st-blur*2.).rgb);
+ shine=pow(shine,vec3(.82));float amount=wet*(.19+.57*fresnel)*(.66+.5*pools)*smoothstep(0.,.055,min(st.y,1.-st.y));
+ base=mix(base,shine,amount);
+ base+=shine*shine*wet*.23;
+ float roadShadow=smoothstep(2.8,6.2,abs(forwardDist+1.4)+abs(u-1.2)*1.75);
+ base*=mix(1.,.72,(1.-roadShadow)*(1.-darkness));
+ float tail=exp(-abs(abs(u)-.78)*5.)*smoothstep(1.9,2.5,-forwardDist)*exp(-abs(forwardDist+2.45)*.52);
+ base+=vec3(1.,.042,.012)*tail*(.25+fine.r)*wet;
+ gl_FragColor=vec4(mix(base,fogTint,smoothstep(.19*fogEnd,fogEnd,z)),1.);
+}`,
+});
+export function pavement(R, start) {
+  const geo = new T.BufferGeometry(),
+    points = [],
+    path = [],
+    indices = [],
+    stations = [];
+  for (let s = start; s < start + 200; s += 2.5) {
+    if (!R.canyonTrack && s >= 7260 && s < 7295) continue;
+    const i = points.length / 3;
+    for (const m of [s, s + 2.5])
+      for (const sign of [-1, 1]) {
+        const w = R.width(m);
+        const [X, Z] = R.world(m, w * sign);
+        points.push(X, R.y(m), Z);
+        stations.push(m);
+        path.push(sign * w, w, R.lanes(s));
+      }
+    indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+  }
+  geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+  geo.setAttribute("station", new T.Float32BufferAttribute(stations, 1));
+  geo.setAttribute("track", new T.Float32BufferAttribute(path, 3));
+  geo.setIndex(indices);
+  const mesh = new T.Mesh(geo, road);
+  mesh.layers.set(1);
+  return mesh;
+}
+export function lighting(R, g, climate, night, tunnel, fog) {
+  const s = g.s;
+  U.daylight.value = R.canyonTrack
+    ? Math.max(0, Math.min(1, (s - 590) / 970, (4460 - s) / 700))
+    : 0;
+  U.panorama.value = R.canyonTrack ? photos.canyon : photos.coast;
+  U.monument.value = s > 6870 ? photos.finish : photos.memorial;
+  U.reveal.value = R.canyonTrack
+    ? Math.max(
+        0,
+        Math.min(1, (s - 6370) / 155, (6690 - s) / 120),
+        Math.min(1, (s - 6870) / 210),
+      )
+    : 0;
+  U.darkness.value = tunnel ? 0.95 : night;
+  U.lamps.value = (g.opts.flash ? 0.58 : 1) * Math.max(U.darkness.value, 0.28);
+  U.dust.value = climate.dust ? (g.opts.reducedWeather ? 0.42 : 1) : 0;
+  U.snow.value = climate.snow && !tunnel ? (s > 6300 ? 0.28 : 1) : 0;
+  U.wet.value = R.canyonTrack
+    ? tunnel
+      ? 0.46
+      : climate.night
+        ? 0.54
+        : 0.086
+    : s < 2900
+      ? 0.92
+      : 0.38;
+  U.fogTint.value.copy(fog.color).convertLinearToSRGB();
+  U.fogEnd.value = fog.far;
+  U.car.value.set(g.d, s, 0);
+}
+// Reflect the view across the tangent plane at the player's tyres. Layer 1
+// excludes the road itself from the reflection texture.
+const up = new T.Vector3(),
+  point = new T.Vector3(),
+  dir = new T.Vector3();
+export function drawWorld(gl, scene, cam, R, s, scale) {
+  cam.layers.enable(1);
+  if (
+    U.wet.value > 0.1 &&
+    scale > 0.6 &&
+    !(R.canyonTrack && s > 6570 && s < 6960)
+  ) {
+    const w = Math.round(Math.min(innerWidth, 960) * scale * 0.8);
+    target.setSize(w, Math.max(1, Math.round(w / cam.aspect)));
+    up.set(0, 1, (R.y(s + 4) - R.y(s - 4)) / 8).normalize();
+    const [X, Z] = R.world(s);
+    point.set(X, R.y(s), Z);
+    reflected.projectionMatrix.copy(cam.projectionMatrix);
+    reflected.position.copy(cam.position).sub(point).reflect(up).add(point);
+    reflected.up.copy(cam.up).reflect(up);
+    cam.getWorldDirection(dir);
+    reflected.lookAt(dir.reflect(up).add(reflected.position));
+    reflected.updateMatrixWorld();
+    U.vp.value.multiplyMatrices(
+      reflected.projectionMatrix,
+      reflected.matrixWorldInverse,
+    );
+    sky.position.copy(reflected.position);
+    gl.setRenderTarget(target);
+    gl.render(scene, reflected);
+    gl.setRenderTarget(null);
+  } else U.wet.value = 0;
+  sky.position.copy(cam.position);
+  gl.render(scene, cam);
+}
+// Window grids and sediment are anchored in metres, independent of mesh size.
+export function surface(city) {
+  return new T.ShaderMaterial({
+    uniforms: U,
+    vertexShader: `
+ varying vec3 p,N,tint;
+ void main(){
+ p=(instanceMatrix*vec4(position,1.)).xyz;
+ N=normalize(mat3(instanceMatrix)*normal);
+ tint=instanceColor;
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+ }`,
+    fragmentShader: `
+ varying vec3 p,N,tint;
+ uniform sampler2D grit,panorama;
+ uniform vec3 fogTint;
+ uniform float fogEnd,darkness,snow;
+ void main(){
+ vec2 uv=vec2(p.x+p.z,p.y);
+ float z=length(p-cameraPosition);
+ float a=texture2D(grit,uv*.019).r;
+ float b=texture2D(grit,uv*.0027).b;
+ float c=texture2D(grit,uv*.00047).r;
+ vec3 rgb;
+ ${
+   city
+     ? `
+ vec2 cell=uv/vec2(1.39,3.12);
+ vec2 q=fract(cell);
+ float on=texture2D(grit,(floor(cell)+.5)/512.).b;
+ float lit=step(.834,on);
+ float pane=step(.075,q.x)*step(.31,q.y)*step(q.y,.91);
+ vec3 ray=reflect(normalize(p-cameraPosition),normalize(N));
+ vec3 glass=texture2D(panorama,vec2(.5+ray.x*.42,.48+ray.y*.57)).rgb;
+ rgb=mix(vec3(.093,.10,.14)+.2*tint, mix(glass*vec3(.39,.49,.57)*(.44+on*.42),mix(vec3(1.,.6,.23),vec3(.99,.94,.85),fract(on*63.)),lit),pane);
+ rgb*=.68+.22*step(.17,fract(q.y*12.));rgb+=.07*step(.966,q.x);`
+     : `
+ float strata=texture2D(grit,vec2(.4,(p.y+.75*b+.2*a+sin(p.z*.08))/280.)).g;
+ float sun=.6+.44*dot(normalize(N),normalize(vec3(-.96,.54,-.27)));
+ rgb=sqrt(tint)*(.17+a*.33+b*.4+c*.64+strata*.47)*sun;
+ rgb=mix(rgb,vec3(.82,.88,.96),snow*smoothstep(.2,.8,N.y+.42*b));
+ rgb*=1.-darkness*.64;`
+ }
+ gl_FragColor=vec4(mix(rgb,fogTint,smoothstep(fogEnd*.19,fogEnd,z)),1.);
+ }`,
+  });
+}

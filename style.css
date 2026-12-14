@@ -410,11 +410,9 @@ meter {
     left: var(--left);
     right: var(--right);
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) clamp(
-        0px,
-        3vw,
-        32px
-      ) repeat(2, minmax(0, 1fr));
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr)) clamp(0px, 3vw, 32px)
+      repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(2, var(--key));
     gap: var(--gap);
     grid-template-areas: "left right . drift boost" "left right . brake gas";
@@ -625,4 +623,170 @@ meter {
   border-radius: 50%;
   border: 1.9vw solid #191627;
   z-index: -1;
+}
+#menu {
+  background:
+    linear-gradient(0deg, #050913db, transparent 24%),
+    linear-gradient(90deg, #060811a6, transparent 68%),
+    url(hero.webp?v=summit1) center/cover;
+}
+.tag,
+.enter,
+small {
+  font: clamp(14px, 1.3vw, 21px) Bar;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+h1,
+h1 span,
+h2 {
+  transform: skew(-5deg);
+  text-shadow: 0 0.04em 0.2em #06040a88;
+  -webkit-text-stroke: 0;
+}
+h1 {
+  margin: 0.19em 0 0.25em;
+}
+#start,
+section button {
+  box-shadow: none;
+}
+section {
+  background: #070d19ee;
+}
+.courses {
+  display: flex;
+  justify-content: center;
+  gap: 2vw;
+  margin: 5vh auto 2vh;
+}
+section .course {
+  margin: 0;
+  width: min(41vw, 580px);
+  height: clamp(190px, 45vh, 420px);
+  padding: 1.8vw;
+  display: flex;
+  align-items: start;
+  justify-content: end;
+  flex-direction: column;
+  text-align: left;
+  color: white;
+  font: clamp(22px, 3vw, 48px) Race;
+  transform: none;
+  background:
+    linear-gradient(transparent 20%, #050916ef),
+    var(--photo) center/cover;
+  border: 2px solid #ffffff44;
+}
+#coast {
+  --photo: url(coast.webp);
+}
+#canyon {
+  --photo: url(canyon.webp);
+}
+section .course:is(:hover, :focus) {
+  outline: 3px solid #ffd246;
+  outline-offset: 3px;
+}
+.course small {
+  color: #ffdd68;
+}
+.course em {
+  font: clamp(16px, 1.5vw, 26px) Bar;
+}
+@media (max-aspect-ratio: 1/1) {
+  #menu {
+    background-position: 67% center;
+  }
+  .courses {
+    flex-direction: column;
+    gap: 16px;
+  }
+  section .course {
+    width: 100%;
+    height: 24vh;
+    padding: 16px;
+  }
+  .links {
+    gap: 13px;
+  }
+}
+.weather {
+  pointer-events: none;
+}
+body:not(.play) .weather {
+  display: none;
+}
+#hud {
+  background: linear-gradient(
+    #040a19a8,
+    transparent 19%,
+    transparent 74%,
+    #050a15a1
+  );
+  text-shadow: 0 2px 6px #030719c9;
+}
+#clock,
+#speed {
+  font-variant-numeric: tabular-nums;
+}
+#hud meter {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 6px;
+  margin-top: 6px;
+  border: 0;
+  background: #ffffff50;
+  transform: skew(-18deg);
+}
+#hud meter::-webkit-meter-bar {
+  background: transparent;
+  border: none;
+  height: 6px;
+  border-radius: 0;
+}
+#hud meter::-webkit-meter-optimum-value {
+  background: #ffcd40;
+}
+#hud meter::-moz-meter-bar {
+  background: #ffcd40;
+}
+#hud #power meter::-webkit-meter-optimum-value {
+  background: #79efff;
+}
+#hud #power meter::-moz-meter-bar {
+  background: #79efff;
+}
+@media (min-width: 900px) and (pointer: fine) {
+  #rank strong {
+    font-size: 1.42em;
+  }
+  #hud #rank small {
+    font-size: clamp(14px, 1.14vw, 22px);
+  }
+  #hud #route {
+    min-width: 14%;
+    text-align: left;
+  }
+  #hud #power {
+    width: 16%;
+  }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  .courses {
+    margin: 8px auto;
+  }
+  section .course {
+    height: 46vh;
+    min-height: 134px;
+  }
+  section .course small {
+    font-size: 11px;
+  }
+  section .course em {
+    font-size: 14px;
+  }
+  .courses + p {
+    display: none;
+  }
 }

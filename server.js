@@ -31,14 +31,20 @@ function verify({ name, log, opts }) {
     throw Error();
   if (
     !Array.isArray(log) ||
-    log.length < 7000 ||
+    log.length < 4500 ||
     log.length > 20000 ||
     !["light", "strong", "off"].includes(opts.assist)
   )
     throw Error();
   const now = Number(new Date().toISOString().slice(0, 10).replaceAll("-", ""));
   if (opts.daily !== 0 && opts.daily !== now) throw Error();
-  const g = Rush.create({
+  if (opts.track !== undefined && !["coast", "canyon"].includes(opts.track))
+    throw Error();
+  const R = opts.track === "canyon" ? Rush.canyon : Rush;
+  if ((opts.version !== undefined || R !== Rush) && opts.version !== R.version)
+    throw Error();
+  const g = R.create({
+    early: !!opts.early,
     daily: opts.daily,
     assist: opts.assist,
     easy: !!opts.easy,
@@ -53,10 +59,11 @@ function verify({ name, log, opts }) {
       g.done
     )
       throw Error();
-    Rush.tick(g, bits);
+    R.tick(g, bits);
   }
   if (g.done !== "finish") throw Error();
   const group =
+    (R === Rush ? "" : "canyon.") +
     (opts.daily || "all") +
     "-" +
     (opts.easy || opts.brake || opts.assist === "strong"
@@ -81,7 +88,8 @@ http
     if (url.pathname === "/api/scores") {
       if (req.method === "GET") {
         const key = url.searchParams.get("group");
-        if (!/^(all|\d{8})-(assist|standard)$/.test(key)) return send(400, []);
+        if (!/^(canyon\.)?(all|\d{8})-(assist|standard)$/.test(key))
+          return send(400, []);
         return send(
           200,
           (db[key] || []).map(({ name, t }) => ({ name, t })),

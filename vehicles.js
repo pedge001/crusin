@@ -1,4 +1,4 @@
-import * as T from "./engine.js";
+import * as T from "./engine.js?v=summit1";
 const { sin, cos, PI, abs, pow } = Math;
 const paint = -1,
   glass = -2,
@@ -10,13 +10,17 @@ const tire = 0x141321,
   trim = 0x211d30,
   black = 0x0d0c18;
 const shared = {
+  city: { value: 0 },
+  environment: { value: null },
   dusk: { value: 0 },
   inside: { value: 0 },
   haze: { value: new T.Color() },
   nearFog: { value: 95 },
   farFog: { value: 392 },
 };
-export function vehicleLighting(phase, tunnel, fog) {
+export function vehicleLighting(phase, tunnel, fog, photo, city) {
+  shared.city.value = city;
+  shared.environment.value = photo;
   shared.dusk.value = phase;
   shared.inside.value = Number(tunnel);
   shared.haze.value.copy(fog.color);
@@ -55,7 +59,7 @@ function enamel(c) {
  gl_Position=projectionMatrix*viewMatrix*world;
  }`,
     fragmentShader: `
- uniform vec3 bodyColor,haze;
+ uniform float city;uniform sampler2D environment;uniform vec3 bodyColor,haze;
  uniform float stopping,dusk,inside,nearFog,farFog;
  varying vec4 kind;
  varying vec3 N,eye,local;
@@ -63,27 +67,47 @@ function enamel(c) {
  vec3 v=normalize(eye),n=normalize(N);
  if(dot(v,n)<0.)n=-n;
  vec3 r=reflect(-v,n);
- float edge=pow(1.-abs(dot(v,n)),3.);
+ float edge=pow(max(0.,1.-abs(dot(v,n))),3.);
  float key=dot(n,normalize(vec3(-.65,.84,-.32)));
  float light=.37+.24*n.y+.64*max(0.,key)+.14*smoothstep(-.25,-.18,key);
- vec3 tint=mix(vec3(1.,.96,.86),vec3(.83,.61,.88),dusk)*(1.-inside*.50);
+ vec3 tint=mix(vec3(1.,.96,.86),vec3(.44,.45,.54),dusk)*(1.-inside*.50);
  vec3 sky=mix(vec3(.26,.41,.73),vec3(.32,.14,.37),dusk);
  vec3 warm=vec3(1.,.49,.23);
  vec3 env=mix(vec3(.025,.018,.05),mix(warm,sky,smoothstep(.09,.7,r.y)),smoothstep(-.04,.12,r.y));
+ vec2 uv=vec2(.5+atan(r.x,abs(r.z))*.48,.37+asin(clamp(r.y,-1.,1.))*.58);
+ vec3 photo=texture2D(environment,uv).rgb;
+ env=mix(env,photo*photo,.91);
+ // Passing glass towers and tunnel lights roll over curved glass and paint.
+ float distanceTravelled=eye.z-cameraPosition.z;
+ vec2 cell=vec2(r.x*14.+distanceTravelled*.17,r.y*15.);
+ float panels=smoothstep(.22,.75,abs(r.x)+.14*sin(cell.x*.4));
+ float windowGlow=step(.31,fract(cell.x))*step(.64,fract(cell.y))*step(.34,sin(floor(cell.y)*24.1+floor(cell.x)*3.93));
+ env=mix(env,vec3(.018,.024,.034)+windowGlow*vec3(.68,.36,.17),panels*city);
+ float lamp=pow(max(0.,1.-abs(abs(r.x)-.56)),23.)*smoothstep(.4,.86,cos(r.y*27.+distanceTravelled*1.24));
+ env=mix(env,vec3(.028,.022,.014)+lamp*vec3(1.,.56,.23),inside);
+ float fresnel=.045+.955*pow(clamp(1.-dot(n,v),0.,1.),5.);
+ vec3 H=normalize(v+normalize(vec3(-.48,.71,.47)));
+ float ndh=max(0.,dot(n,H));
+ float denom=ndh*ndh*(.012-1.)+1.;
+ float clearCoat=.012/(3.14159*denom*denom)*fresnel;
+
  float strip=pow(max(0.,1.-abs(r.y-.32+.15*r.x)),38.);
  float glint=pow(max(dot(r,normalize(vec3(-.52,.76,.45))),0.),75.);
- vec3 shine=(env*(.055+.38*edge)+strip*vec3(.51,.28,.21)+vec3(1.,.83,.55)*glint*.8)*(1.-.62*inside);
+ vec3 shine=env*(.14+.65*edge)+vec3(.98,.73,.49)*(clearCoat+.64*glint+.09*strip)*(1.-inside)*(1.-dusk*.75);
  float k=floor(kind.a+.5);
  vec3 rgb=kind.rgb*max(.18,light)*tint;
  if(k==1.){
  float crease=smoothstep(.55,.69,local.y)-smoothstep(.7,.76,local.y);
- rgb=bodyColor*(light*tint+.10+.12*crease)+shine;
+ float occ=smoothstep(.04,.97,local.y);
+ rgb=bodyColor*(light*light*tint*.86+.011+.058*crease)*(.43+.57*occ)+shine*(.75+.67*edge);
+ rgb*=1.-.38*exp(-abs(local.y-.9)*38.)*smoothstep(1.9,2.24,local.z);
  }
  if(k==2.){
  float height=smoothstep(.96,1.46,local.y);
  float streak=local.x+.92*local.y+.13*r.x;
  float flash=smoothstep(.51,.52,streak)*(1.-smoothstep(.53,.54,streak))+.58*smoothstep(.56,.57,streak)*(1.-smoothstep(.76,.77,streak));
- rgb=mix(vec3(.004,.005,.016),vec3(.043,.045,.108),height)+env*.045+shine*.21+flash*vec3(.036,.034,.064);
+ rgb=mix(vec3(.004,.005,.009),vec3(.014,.017,.022),height)+env*(.21+fresnel*.55)+shine*.3+flash*vec3(.011,.014,.019);
+ rgb*=1.-.13*step(.92,fract(local.y*29.))*smoothstep(1.,1.22,local.z);
  rgb*=1.-.46*inside;
  }
  if(k==3.)rgb=mix(vec3(.63,.003,.009),vec3(1.,.095,.022),stopping);
@@ -519,8 +543,8 @@ const shadowCanvas = document.createElement("canvas");
 shadowCanvas.width = shadowCanvas.height = 128;
 const ctx = shadowCanvas.getContext("2d");
 ctx.shadowBlur = 9;
-ctx.shadowColor = "#10091e";
-ctx.fillStyle = "#10091e";
+ctx.shadowColor = "#040305";
+ctx.fillStyle = "#040305";
 ctx.beginPath();
 if (ctx.roundRect) ctx.roundRect(17, 17, 94, 94, 17);
 else ctx.rect(17, 17, 94, 94);
@@ -528,7 +552,7 @@ ctx.fill();
 const soft = new T.MeshBasicMaterial({
   map: new T.CanvasTexture(shadowCanvas),
   transparent: true,
-  opacity: 0.67,
+  opacity: 0.83,
   depthWrite: false,
 });
 const footprint = new T.PlaneGeometry(3.19, 6.5).rotateX(-PI / 2);
@@ -544,6 +568,7 @@ export function vehicle(c, type, variant = 0) {
   if (type === "ghost") return root;
   const shadow = new T.Mesh(footprint, soft);
   shadow.position.y = 0.045;
+  shadow.layers.set(1);
   root.add(shadow);
   const simplified = type === "hero" ? body.geometry : geometry(true);
   const detailed = body.geometry;

@@ -1,4 +1,11 @@
 export {
+  TextureLoader,
+  RepeatWrapping,
+  WebGLRenderTarget,
+  Matrix4,
+  AdditiveBlending,
+  Sprite,
+  SpriteMaterial,
   Scene,
   BufferGeometry,
   Float32BufferAttribute,

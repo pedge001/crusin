@@ -1,4 +1,12 @@
-import { startAudio, mix, cue, speak, rev, stations } from "./audio.js";
+import { weatherFX } from "./weather.js";
+import {
+  startAudio,
+  mix,
+  cue,
+  speak,
+  rev,
+  stations,
+} from "./audio.js?v=summit1";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -17,6 +25,11 @@ function write(key, obj) {
 }
 const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
 let opts = {
+  preview: true,
+  reducedWeather: reduced,
+  bright: false,
+  early: false,
+  cones: false,
   auto: matchMedia("(pointer:coarse)").matches,
   assist: "light",
   easy: false,
@@ -49,7 +62,6 @@ let station = 0,
   ghostData,
   prev = performance.now(),
   acc = 0,
-  count,
   notice = 0,
   hold = 0,
   day = 0,
@@ -74,7 +86,9 @@ function screen(m, heading, html) {
   mode = m;
   panel.hidden = false;
   panel.innerHTML =
-    "<small>PACIFIC RUSH &nbsp; / &nbsp; 101 NORTH</small><h2>" +
+    "<small>PACIFIC RUSH &nbsp; / &nbsp; " +
+    (m === "tracks" ? "ROAD SERIES" : trackName()) +
+    "</small><h2>" +
     heading +
     "</h2>" +
     html;
@@ -118,6 +132,11 @@ function settings() {
     ["assist", "Steering assist", ["light", "strong", "off"]],
     ["brake", "Brake assist"],
     ["easy", "Extra time (+30%)"],
+    ["preview", "Turn preview"],
+    ["reducedWeather", "Reduce weather"],
+    ["bright", "Brighter nights"],
+    ["early", "Early crossing alerts"],
+    ["cones", "Cones instead of wildlife"],
     ["motion", "Reduce motion"],
     ["flash", "Reduce flash"],
     ["palette", "HUD palette", ["standard", "cyan", "rose", "white"]],
@@ -175,6 +194,19 @@ function settings() {
         : a.type === "range"
           ? Number(a.value)
           : a.value;
+    if (
+      paused &&
+      [
+        "bright",
+        "reducedWeather",
+        "flash",
+        "motion",
+        "cones",
+        "early",
+        "auto",
+      ].includes(a.id)
+    )
+      g.opts[a.id] = opts[a.id];
     write("prefs2", opts);
     mix();
     layout();
@@ -190,13 +222,72 @@ function layout() {
     ({ cyan: "safe", rose: "safe2", white: "safe3" }[opts.palette] || "");
   $("#touch").className = opts.one ? "one" : "";
 }
+let R = read("lastTrack", "coast") === "canyon" ? Rush.canyon : Rush;
+function trackName(track = R) {
+  return track === Rush ? "Highway 101" : "Grand Canyon Run";
+}
+function tracks(daily = false) {
+  startAudio(opts);
+  day = daily ? dayId() : 0;
+  const cards = [Rush, Rush.canyon]
+    .map((track, i) => {
+      const id = i ? "canyon" : "coast";
+      const best = read("ghost-v3-" + category(day, track), null);
+      return (
+        '<button class="course" id="' +
+        id +
+        '"><small>0' +
+        (i + 1) +
+        " &nbsp; / &nbsp; " +
+        (i ? "7.3 KM" : "12 KM") +
+        " &nbsp; • &nbsp; PAR " +
+        (i ? "2:15.7" : "3:32") +
+        "</small>" +
+        trackName(track) +
+        "<em>" +
+        (i ? "Canyon Rim → Mount Rushmore" : "Los Angeles → Gaviota Pass") +
+        "</em><em>" +
+        (daily ? (i ? track.challenges[day % 5] : "Heavy traffic") : "") +
+        (best ? " &nbsp; PB " + fmt(best.log.length) : daily ? "" : "PB —") +
+        "</em></button>"
+      );
+    })
+    .join("");
+  screen(
+    "tracks",
+    daily ? "DAILY RUN" : "TRACK SELECT",
+    '<div class="courses">' +
+      cards +
+      "</div><p>Choose a route to race immediately. Beat the clock through five checkpoints.</p>" +
+      btn("Race options", "options", true) +
+      btn("Back", "back", true),
+  );
+  for (const id of ["coast", "canyon"])
+    $("#" + id).onclick = () => {
+      R = id === "coast" ? Rush : Rush.canyon;
+      write("lastTrack", id);
+      start();
+    };
+  $("#options").onclick = () => setup(daily);
+  $("#back").onclick = home;
+}
+function navigate(dir) {
+  const buttons = [
+    ...(mode === "title" ? menu : panel).querySelectorAll("button"),
+  ];
+  if (buttons.length)
+    buttons[
+      (buttons.indexOf(document.activeElement) + dir + buttons.length) %
+        buttons.length
+    ].focus();
+}
 function setup(daily = false) {
   day = daily ? dayId() : 0;
   startAudio(opts);
   screen(
     "setup",
-    daily ? "DAILY RUN" : "101 NORTH",
-    btn("Race  ›", "race") +
+    trackName(),
+    btn("Choose track  ›", "race") +
       btn("♫ " + stations[station], "channel", true) +
       btn("Enable tilt", "tilt", true) +
       btn(
@@ -205,13 +296,19 @@ function setup(daily = false) {
         true,
       ) +
       btn("Back", "back", true) +
-      "<p><strong>12 KM &nbsp; • &nbsp; 10 RACERS &nbsp; • &nbsp; PAR 3:32</strong></p><p>Downtown LA → Hollywood Split → Valley Line → Conejo Descent → Ventura River → Rincon Point → Gaviota Pass</p><p>Beat the clock to win. Drift and pass close to charge boost. Hit the bridge jump at 90 mph or more.</p><p>" +
+      (R !== Rush
+        ? "<p>7.3 KM • 10 RACERS • PAR 2:15.7</p><p>Arizona to South Dakota in six compressed legs. Watch for dust, snow and wildlife. Each gate adds 22 seconds.</p><p>"
+        : "<p><strong>12 KM &nbsp; • &nbsp; 10 RACERS &nbsp; • &nbsp; PAR 3:32</strong></p><p>Downtown LA → Hollywood Split → Valley Line → Conejo Descent → Ventura River → Rincon Point → Gaviota Pass</p><p>Beat the clock to win. Drift and pass close to charge boost. Hit the bridge jump at 90 mph or more.</p><p>") +
       help +
       "</p><p>Touch the speed to change camera. Tap ♫ for radio.</p>" +
-      (day ? "<p>Today’s challenge • Heavy traffic</p>" : ""),
+      (day
+        ? "<p>Today’s challenge • " +
+          (R === Rush ? "Heavy traffic" : R.challenges[day % 5]) +
+          "</p>"
+        : ""),
   );
   radio(0);
-  $("#race").onclick = () => start();
+  $("#race").onclick = () => tracks(daily);
   $("#graphics").onclick = () => {
     const url = new URL(location.href);
     if (lite) {
@@ -221,7 +318,7 @@ function setup(daily = false) {
     }
     lite = true;
     render = undefined;
-    start();
+    tracks(daily);
   };
   $("#back").onclick = home;
   $("#channel").onclick = () => radio();
@@ -235,7 +332,7 @@ function setup(daily = false) {
         throw Error();
       tilt = !tilt;
       window.ondeviceorientation = (e) => {
-        axis = Rush.clamp(
+        axis = R.clamp(
           (innerWidth > innerHeight
             ? e.beta * Math.sign(screenOrientation())
             : e.gamma) / 24,
@@ -252,8 +349,9 @@ function setup(daily = false) {
 function screenOrientation() {
   return window.screen.orientation?.angle === 270 ? -1 : 1;
 }
-function category(day) {
+function category(day, track = R) {
   return (
+    (track === Rush ? "" : "canyon.") +
     (day || "all") +
     "-" +
     (opts.easy || opts.assist === "strong" || opts.brake
@@ -287,7 +385,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js")).render;
+  render = (await import("./lite.js?v=summit1")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -304,31 +402,37 @@ async function loadRace(isDemo) {
   menu.hidden = true;
   hud.hidden = false;
   document.body.className = "play";
-  $("#banner").textContent = "LOADING 101…";
+  $("#banner").textContent = trackName().toUpperCase() + "…";
   if (!render) {
     if (lite) await useLite();
     else
       try {
-        render = (await import("./view.js?v=mobile3")).render;
+        render = (await import("./view.js?v=summit1")).render;
       } catch (err) {
         console.warn("Switching to Canvas graphics", err);
         await useLite();
       }
   }
   if (mode !== "loading") return;
-  g = Rush.create({ ...opts, daily: day });
+  g = R.create({
+    ...opts,
+    version: R.version,
+    track: R === Rush ? "coast" : "canyon",
+    daily: day,
+  });
   runGroup = category(day);
   log = [];
   view = 0;
   hold = 0;
   notice = 0;
   ghostData = read("ghost-v3-" + runGroup, null);
-  ghost = ghostData ? Rush.create(ghostData.opts) : null;
+  ghost = ghostData ? R.create(ghostData.opts) : null;
   if (!demo) {
     startAudio(opts);
     radio(0);
   } else $("#radio").textContent = "Demo";
-  count = demo ? 0 : 180;
+  announce("GO!", 42);
+  if (!demo) cue(960);
   mode = "race";
   layout();
   draw();
@@ -345,7 +449,7 @@ function pause() {
     "paused",
     "PAUSED",
     "<p>" +
-      Rush.names[g.seg] +
+      R.names[g.seg] +
       " • " +
       fmt(g.t) +
       "</p>" +
@@ -395,11 +499,12 @@ async function board(group = category(0)) {
     "<p>" +
       (shared ? "Shared • Railway" : "This device") +
       " &nbsp; / &nbsp; " +
-      group.replace("-", " • ").toUpperCase() +
+      group.replace("canyon.", "").replace("-", " • ").toUpperCase() +
       "</p>" +
       btn("Title", "back") +
       btn("All-time", "all", true) +
       btn("Daily", "day", true) +
+      btn("Switch track", "switchTrack", true) +
       btn("Change class", "class", true) +
       (rows.length
         ? rows
@@ -418,6 +523,11 @@ async function board(group = category(0)) {
         : "<p>No times yet. Finish a race to set the pace.</p>"),
   );
   $("#back").onclick = home;
+  $("#switchTrack").onclick = () => {
+    R = R === Rush ? Rush.canyon : Rush;
+    write("lastTrack", R === Rush ? "coast" : "canyon");
+    board(R === Rush ? group.replace("canyon.", "") : "canyon." + group);
+  };
   $("#all").onclick = () => board(category(0));
   $("#day").onclick = () => board(category(dayId()));
   $("#class").onclick = () =>
@@ -435,15 +545,29 @@ function result() {
   mix(3, muted);
   const win = g.done === "finish";
   const medal =
-    g.rank === 1 && g.t < 13200
-      ? "Gold"
-      : g.rank <= 3 || g.t < 14400
-        ? "Silver"
-        : "Bronze";
+    R !== Rush
+      ? g.rank === 1 && g.t < 7500
+        ? "Author"
+        : g.rank <= 3 && g.t < 7800
+          ? "Gold"
+          : g.rank <= 5 && g.t < 8100
+            ? "Silver"
+            : "Bronze"
+      : g.rank === 1 && g.t < 13200
+        ? "Gold"
+        : g.rank <= 3 || g.t < 14400
+          ? "Silver"
+          : "Bronze";
   const best = win && (!ghostData || log.length < ghostData.log.length);
   if (best) write("ghost-v3-" + runGroup, { opts: g.opts, log });
   const grid = [...g.rivals, { name: "YOU", s: g.s }].sort((a, b) => b.s - a.s);
-  speak(win ? "Welcome to Gaviota!" : "Time up");
+  speak(
+    win
+      ? R === Rush
+        ? "Welcome to Gaviota!"
+        : "Welcome to Mount Rushmore!"
+      : "Time up",
+  );
   screen(
     "result",
     win ? "FINISH!" : "TIME UP",
@@ -454,7 +578,7 @@ function result() {
       "/10 • " +
       (win ? medal : Math.floor(g.s) + " m") +
       (best ? " • Personal best" : "") +
-      (win && g.t < 12720 ? " • Under par" : "") +
+      (win && g.t < (R === Rush ? 12720 : 8142) ? " • Under par" : "") +
       "</strong></p>" +
       btn("Retry", "again") +
       btn("Title", "back", true) +
@@ -472,12 +596,14 @@ function result() {
       Math.round(g.drift) +
       " m drift • " +
       g.air.toFixed(1) +
-      " s airborne</p>" +
+      " s airborne" +
+      (R !== Rush ? " • " + g.clean + " clean crossings" : "") +
+      "</p>" +
       g.splits
         .map(
           (v, i) =>
             "<li>" +
-            Rush.posts[i] +
+            R.posts[i] +
             (v === Math.min(...g.splits) ? " ★" : "") +
             " <strong>" +
             fmt(v) +
@@ -494,6 +620,8 @@ function result() {
   $("#share").onclick = async () => {
     const msg =
       "Pacific Rush • " +
+      trackName() +
+      " • " +
       fmt(g.t) +
       " • " +
       g.rank +
@@ -536,10 +664,10 @@ function result() {
     if (e.key === "Enter") $("#save").click();
   };
 }
-$("#start").onclick = () => setup();
+$("#start").onclick = () => tracks();
 $("#settings").onclick = settings;
 $("#scores").onclick = () => board();
-$("#daily").onclick = () => setup(true);
+$("#daily").onclick = () => tracks(true);
 $("#pause").onclick = () => {
   if (mode === "race") pause();
 };
@@ -557,6 +685,11 @@ function action(code) {
   } else if (code === "Escape") ($("#resume") || $("#back"))?.click();
 }
 onkeydown = (e) => {
+  if (mode === "tracks" && e.code.startsWith("Arrow")) {
+    e.preventDefault();
+    navigate(["ArrowLeft", "ArrowUp"].includes(e.code) ? -1 : 1);
+    return;
+  }
   attract = Date.now();
   if (demo) {
     home();
@@ -575,9 +708,11 @@ onkeydown = (e) => {
     e.code === "Enter" &&
     document.activeElement === document.body
   ) {
-    setup();
+    e.preventDefault();
+    tracks();
     return;
   }
+  if (mode === "finish") return;
   if (mode === "loading") {
     keys[e.code] = true;
     return;
@@ -653,10 +788,20 @@ function input() {
       home();
       return;
     }
-    if (mode === "title") setup();
+    if (["title", "tracks"].includes(mode) && i >= 12 && i <= 15)
+      navigate(i === 12 || i === 14 ? -1 : 1);
+    else if (mode === "title")
+      (menu.contains(document.activeElement)
+        ? document.activeElement
+        : $("#start")
+      ).click();
     else if (mode === "race")
       action({ 9: "Escape", 3: "KeyC", 4: "KeyT", 5: "KeyR" }[i]);
-    else if (i === 0 || i === 9) panel.querySelector("button")?.click();
+    else if (i === 0 || i === 9)
+      (panel.contains(document.activeElement)
+        ? document.activeElement
+        : panel.querySelector("button")
+      )?.click();
   });
   pad = buttons;
   const k = keys;
@@ -669,7 +814,7 @@ function input() {
           ? axis
           : p?.axes[0] || 0;
   if (abs(steer) < 0.13) steer = 0;
-  if (demo) steer = Rush.clamp(-g.d * 0.45, -1, 1);
+  if (demo) steer = R.clamp(-g.d * 0.45, -1, 1);
   const brake = k.ArrowDown || k.KeyS || buttons[6];
   return (
     (demo || g.opts.auto || k.ArrowUp || k.KeyW || buttons[7] ? 1 : 0) +
@@ -685,19 +830,6 @@ function announce(msg, d = 90) {
   $("#banner").textContent = msg;
 }
 function step(bits) {
-  if (count > 0) {
-    if (count % 60 === 0) {
-      announce(count / 60);
-      cue(420);
-      speak(String(count / 60));
-    }
-    if (--count === 0) {
-      announce("GO!", 50);
-      cue(960);
-      speak("Go!");
-    }
-    return;
-  }
   if (keys.Backspace || pad[8]) hold++;
   else hold = 0;
   if (hold > 50) {
@@ -706,15 +838,19 @@ function step(bits) {
   }
   if (notice && !--notice) $("#banner").textContent = "";
   log.push(bits);
-  Rush.tick(g, bits);
-  if (ghost && !ghost.done) Rush.tick(ghost, ghostData.log[g.t - 1]);
+  R.tick(g, bits);
+  if (ghost && !ghost.done) R.tick(ghost, ghostData.log[g.t - 1]);
   if (demo) {
     announce("DEMO  •  PRESS START");
     if (g.t > 1200) home();
     return;
   }
   for (const [msg, param] of g.events) {
-    if (msg === "Crash") {
+    if (msg === "Wildlife!") {
+      speak(msg);
+      announce(msg, 95);
+      cue(830, 0.21, 490);
+    } else if (msg === "Crash") {
       cue(165, 0.46, 31);
       if (param === "flip") announce("ROLL OVER!");
     } else if (param) {
@@ -725,8 +861,8 @@ function step(bits) {
       cue(260, 0.12, 570);
       if (!notice) announce(msg, 27);
     } else if (msg !== "Gaviota Pass") {
-      if (opts.captions || !Rush.names.includes(msg)) announce(msg);
-      if (Rush.names.includes(msg)) speak(msg);
+      if (opts.captions || !R.names.includes(msg)) announce(msg);
+      if (R.names.includes(msg)) speak(msg);
     }
   }
   if (
@@ -738,20 +874,25 @@ function step(bits) {
     speak(msg);
     announce(msg, 50);
   }
-  if (g.s >= 7060 && g.s < 7258 && g.v < 40)
+  if (R === Rush && g.s >= 7060 && g.s < 7258 && g.v < 40)
     announce("BRIDGE • 90 MPH MIN", 20);
-  if (g.done) result();
+  if (g.done === "finish" && R !== Rush && !demo) {
+    mode = "finish";
+    rev(null);
+    cue(520, 0.68, 1040);
+    $("#route").textContent = "6/6 • FINISH";
+    $("#clock").textContent = fmt(g.t);
+    announce("FINISH  •  MOUNT RUSHMORE");
+    setTimeout(() => {
+      if (mode === "finish") result();
+    }, 1900);
+  } else if (g.done) result();
 }
 function draw() {
   try {
     if (lost && !lite) throw Error("Graphics context lost");
-    render(
-      g,
-      view,
-      !!(keys.KeyB || pad[11]),
-      opts.motion ? 0 : count / 180,
-      ghost,
-    );
+    weatherFX(g, R);
+    render(g, view, !!(keys.KeyB || pad[11]), 0, ghost);
   } catch (err) {
     if (lite) throw err;
     console.warn("Switching to Canvas graphics", err);
@@ -776,7 +917,7 @@ function draw() {
     "<strong>" +
     g.rank +
     "</strong>/10<br><small>" +
-    Rush.names[g.seg] +
+    R.names[g.seg] +
     "</small>";
   $("#clock").textContent = Math.max(0, g.time).toFixed(1);
   $("#clock").style.color = g.time <= 10 ? "#ff6754" : "white";
@@ -789,10 +930,20 @@ function draw() {
     "LEG " +
     (g.gate + 1) +
     "/6 • " +
-    Math.ceil(Rush.gates[g.gate] - g.s) +
-    ' m<meter max="12000" value="' +
+    Math.ceil(R.gates[g.gate] - g.s) +
+    ' m<meter max="' +
+    R.total +
+    '" value="' +
     g.s +
     '"></meter>' +
+    (opts.preview &&
+    R !== Rush &&
+    ((g.s > 6540 && g.s < 6940) ||
+      Math.abs(R.yaw(g.s + 85) - R.yaw(g.s)) > 0.21)
+      ? (g.s > 6540 && g.s < 6940) || R.yaw(g.s + 85) > R.yaw(g.s)
+        ? "RIGHT ›› "
+        : "‹‹ LEFT "
+      : "") +
     (ghost ? "PB " + Math.round(g.s - ghost.s) + " m" : "");
   $("#power").innerHTML =
     "<small>" +
@@ -823,8 +974,9 @@ function runFrame(now) {
       acc -= 1000 / 60;
     }
     if (mode === "race") draw();
-  } else if (g || gamepad()) {
-    if (!g) g = Rush.create();
+    else if (mode === "finish") render(g, 0, false, 0);
+  } else if (mode !== "finish" && (g || gamepad())) {
+    if (!g) g = R.create();
     input();
   }
 }

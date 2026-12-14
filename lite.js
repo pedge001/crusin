@@ -1,7 +1,12 @@
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
-const { x, y, yaw, width, lanes, segment, gates, obstacles, cuts } = Rush;
+
 const { sin, cos, abs, floor, max, min } = Math;
+const photos = {};
+for (const id of ["coast", "canyon", "finish", "memorial"]) {
+  const im = (photos[id] = new Image());
+  im.src = id + ".webp";
+}
 const ink = "#1b142e";
 let c;
 function poly(color, ...p) {
@@ -118,6 +123,10 @@ function vehicle(a, g, look) {
   }
 }
 export function render(g, view, look, intro, ghost) {
+  const canyon = g.track === "canyon",
+    R = canyon ? Rush.canyon : Rush;
+  const { x, y, yaw, width, lanes, segment, gates, obstacles, cuts } = R;
+  const climate = canyon ? R.weather(g) : {};
   if (!c) {
     // WebGL and 2D cannot share a canvas after context creation.
     const canvas = document.createElement("canvas");
@@ -133,7 +142,7 @@ export function render(g, view, look, intro, ghost) {
   c.setTransform(innerHeight / 720, 0, 0, innerHeight / 720, 0, 0);
   const dir = look ? -1 : 1,
     s = g.s,
-    tunnel = s >= 11700 && s < 11830,
+    tunnel = R.tunnelAt(s),
     sea = g.seg >= 6 && s < 11540;
   const high = view === 1 && !look;
   const back = look || view === 2 ? 1 : high ? 12 : 7.16;
@@ -143,11 +152,21 @@ export function render(g, view, look, intro, ghost) {
   const cameraY = y(s),
     slope = (y(s + 15 * dir) - cameraY) / 15;
   const heading = Math.tan(yaw(s));
+  const bend = R.bridgeAngle(s);
   function project(z) {
     const distance = (z - s) * dir,
       k = focal / max(0.3, distance + back);
     return [
-      C + (x(z) - x(s) - heading * (z - s) - g.d) * k * dir,
+      C +
+        (x(z) -
+          x(s) -
+          heading * (z - s) -
+          g.d +
+          distance *
+            R.clamp((R.bridgeAngle(z) - bend) * dir, -1.4, 1.4) *
+            0.44) *
+          k *
+          dir,
       horizon + (height + cameraY + slope * distance - y(z)) * k,
       k,
     ];
@@ -158,17 +177,40 @@ export function render(g, view, look, intro, ghost) {
       : gradient(
           0,
           horizon,
-          s > 10000 ? "#242253" : "#5253ad",
+          climate.night || s > 10000 ? "#242253" : "#5253ad",
           "#f06b83",
-          "#ffcc80",
+          climate.night ? "#243254" : climate.dust ? "#bc754b" : "#ffcc80",
         ),
     0,
     0,
     W,
     720,
   );
-  if (!tunnel) {
-    oval("#fff6ad", C - W * 0.2 - heading * 200, 146 + s * 0.008, 66, 66);
+  const photo = canyon
+    ? s > 7030
+      ? photos.finish
+      : s > 6380
+        ? photos.memorial
+        : photos.canyon
+    : photos.coast;
+  if (photo.naturalWidth && (!tunnel || (canyon && s > 7150))) {
+    const L = max(W, 1350);
+    c.drawImage(
+      photo,
+      C - L * 0.5,
+      horizon - L * (s > 6380 && canyon ? 0.366 : 0.26),
+      L,
+      L * 0.5,
+    );
+    if (climate.night && s < 6380) rect("#010929c5", 0, 0, W, 720);
+    if (tunnel) {
+      rect("#171324", 0, 0, W, 88);
+      rect("#171324", 0, 0, W * 0.14, 720);
+      rect("#171324", W * 0.86, 0, W * 0.14, 720);
+    }
+  } else if (!tunnel) {
+    if (!climate.night)
+      oval("#fff6ad", C - W * 0.2 - heading * 200, 146 + s * 0.008, 66, 66);
     for (let i = -30; i < W + 30; i += 20) {
       const h = 50 + 28 * sin(i * 0.018 + heading * 4) + 15 * sin(i * 0.034);
       rect("#724468", i, horizon - h, 21, h + 35);
@@ -176,7 +218,7 @@ export function render(g, view, look, intro, ghost) {
     if (sea) rect("#4896ae", 0, horizon, W, 720);
   }
   const objects = [],
-    limit = s > 9140 && s < 9380 ? 110 : 345;
+    limit = climate.dust ? 260 : s > 9140 && s < 9380 ? 110 : 345;
   let far = project(s + limit * dir);
   for (let i = limit - 1; i >= -back + 0.3; i--) {
     const z = s + i * dir,
@@ -200,8 +242,12 @@ export function render(g, view, look, intro, ghost) {
         Y,
       );
     }
-    if (!(z >= 7260 && z < 7295)) {
-      strip(-w - 3, w + 3, "#b07b56");
+    if (!(!canyon && z >= 7260 && z < 7295)) {
+      strip(
+        -w - 3,
+        w + 3,
+        climate.snow ? "#8896ac" : climate.night ? "#383439" : "#b07b56",
+      );
       strip(-w, w, floor(u / 5) % 2 ? "#433d52" : "#403a50");
       for (const f of [-1, 1]) {
         strip(f * (w - 0.17), f * w, f === -dir ? "#ffca46" : "#fff1da");
@@ -226,6 +272,34 @@ export function render(g, view, look, intro, ghost) {
             const px = X + f * k * (w + 5);
             if (tunnel) {
               rect("#ffbf68", X + f * w * k, Y - 5 * k, k, k * 0.3);
+            } else if (canyon) {
+              const h = (0.74 + sin(u) * 0.27) * k;
+              if (j < 2 && (j || f > 0))
+                poly(
+                  "#9a4e32",
+                  px,
+                  Y,
+                  px + 4 * k * f,
+                  Y - 12 * h,
+                  px + 13 * k * f,
+                  Y - 12 * h,
+                  px + 16 * k * f,
+                  Y,
+                );
+              if ((j === 2 || j >= 4) && u < 7140) {
+                rect("#352b24", px - 0.15 * k, Y - 6 * h, 0.3 * k, 6 * h);
+                for (let l = 0; l < 4; l++)
+                  poly(
+                    l % 2 ? "#132c2c" : "#244337",
+                    px - (2 - l * 0.3) * k,
+                    Y - (2 + l) * h,
+                    px + (2 - l * 0.3) * k,
+                    Y - (2 + l) * h,
+                    px,
+                    Y - (6 + l) * h,
+                  );
+              }
+              if (j === 3) rect("#6c4e30", px, Y - 2 * h, k * 0.26, 2 * h);
             } else if (j < 2 || j === 3 || j === 7) {
               const h = (j === 0 ? 37 : 10) * (1 + 0.52 * sin(u));
               rect(
@@ -275,8 +349,22 @@ export function render(g, view, look, intro, ghost) {
       },
     ]);
   }
-  for (const a of [...g.rivals, ...g.traffic, Rush.patrol])
+  for (const a of [...g.rivals, ...g.traffic, R.patrol])
     add(a.s, a.d, () => vehicle(a, g, look));
+  for (const a of g.debris)
+    add(a.s, a.d, () =>
+      oval(a.type === "rock" ? "#625249" : "#a77838", 0, -0.94, 0.82, 0.8),
+    );
+  for (const a of g.herd)
+    add(a.s, a.d, () => {
+      if (g.opts.cones) {
+        rect("#ff5829", -0.5, -1, 1, 1);
+        return;
+      }
+      oval("#905638", 0, -1, 0.95, 0.55);
+      oval("#b98058", -a.side * 0.9, -1.42, 0.34, 0.38);
+      for (const f of [-1, 1]) rect("#462d25", f * 0.57, -0.88, 0.15, 0.88);
+    });
   if (ghost && !ghost.done && abs(ghost.s - s) > 7)
     add(ghost.s, ghost.d, () => {
       c.globalAlpha = 0.35;
@@ -299,7 +387,16 @@ export function render(g, view, look, intro, ghost) {
       c.fillStyle = "#ffdf3c";
       c.textAlign = "center";
       c.font = "1.4px Race";
-      c.fillText(i === 5 ? "FINISH" : "CHECKPOINT", 0, -6.4, w * 1.9);
+      c.fillText(
+        i === 5
+          ? "FINISH"
+          : canyon
+            ? "CP " + (i + 1) + "  +22 SEC"
+            : "CHECKPOINT",
+        0,
+        -6.4,
+        w * 1.9,
+      );
     });
   objects.sort((a, b) => b[0] - a[0]).forEach((a) => a[1]());
   if (!look && view !== 2) {
