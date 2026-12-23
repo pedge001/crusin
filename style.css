@@ -1215,6 +1215,15 @@ section .ride {
   pointer-events: none;
   user-select: none;
 }
+#menu:not([hidden]) ~ section[hidden] ~ #release {
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  right: auto;
+  padding: 3px 7px;
+  font-size: 12px;
+  line-height: 16px;
+  background: #091124db;
+}
 #sound {
   top: max(4%, calc(env(safe-area-inset-top, 0px) + 21px));
 }

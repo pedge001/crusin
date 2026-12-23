@@ -2,16 +2,16 @@ import {
   vegasBlock,
   vegasMaterials,
   vegasLights,
-} from "./vegas.js?v=rush4.7.0";
-import { trails, roadside } from "./effects.js?v=rush4.7.0";
-import { cockpit } from "./cockpit.js?v=rush4.7.0";
-import { plants, foliage } from "./foliage.js?v=rush4.7.0";
+} from "./vegas.js?v=rush4.7.1";
+import { trails, roadside } from "./effects.js?v=rush4.7.1";
+import { cockpit } from "./cockpit.js?v=rush4.7.1";
+import { plants, foliage } from "./foliage.js?v=rush4.7.1";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.7.0";
-import * as T from "./engine.js?v=rush4.7.0";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.7.1";
+import * as T from "./engine.js?v=rush4.7.1";
 import {
   sky,
   lighting,
@@ -19,7 +19,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush4.7.0";
+} from "./world.js?v=rush4.7.1";
 let vegas = false,
   quiet = false,
   R = Rush,

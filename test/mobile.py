@@ -42,6 +42,9 @@ with sync_playwright() as pw:
         if engine=="chromium":
             p.wait_for_function("document.querySelector('#availability').innerText.toLowerCase().includes('local')")
         for i,course in enumerate(("pnw","vegas","coast","canyon")):
+            badge = p.locator("#release")
+            assert badge.inner_text() == release
+            assert badge.evaluate("el=>{const r=el.getBoundingClientRect();return r.left>=0 && r.left<30 && r.top>=0 && r.top<30;}")
             p.locator("#start").tap()
             assert p.locator(".course").count()==4
             assert p.locator("#pnw").evaluate("el=>el.getBoundingClientRect().bottom<=innerHeight")
@@ -61,7 +64,8 @@ with sync_playwright() as pw:
             p.wait_for_function("Array.from(document.querySelectorAll('.ride img')).every(img=>img.naturalWidth>0)")
             p.locator("#ride"+str([3,4,0,1][i])).tap()
             p.wait_for_function('parseInt(document.querySelector("#speed").innerText)>5')
-            assert p.locator("#release").inner_text()==release
+            assert badge.inner_text() == release
+            assert badge.evaluate("el=>el.getBoundingClientRect().left>innerWidth/2")
             for w,h in [(375,548),(740,315),(390,760),(320,460)]:
                 p.set_viewport_size({"width":w,"height":h})
                 p.wait_for_function(controls,timeout=4000)
