@@ -1,4 +1,4 @@
-import { roadsideParts } from "./roadside.js?v=rush4.5.2";
+import { roadsideParts } from "./roadside.js?v=rush4.6.0";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 
@@ -61,7 +61,7 @@ function vehicle(a, g, look) {
   oval("#1b112a9c", 0, 0, 1.13, 0.24);
   if (player) {
     c.translate(0, -g.h * 0.42);
-    c.scale(1, [1, 0.915, 1.1][g.car]);
+    c.scale(1, [1, 0.915, 1.1, 1.06, 0.82][g.car]);
     if (!g.opts.motion)
       c.rotate(
         (g.effect === "flip" ? g.spin * 4.19 * g.damageSide : g.bank) -
@@ -100,6 +100,16 @@ function vehicle(a, g, look) {
     -0.97,
   );
   if (player && g.car === 1) rect(ink, -1, -1.15, 2, 0.09);
+  if (player && g.car === 3) {
+    rect(ink, -0.77, -1.46, 1.54, 0.105);
+    rect("#ff3349", -0.28, -1.38, 0.56, 0.024);
+    rect(ink, -0.76, -0.79, 1.52, 0.104);
+    rect("#ff2646", -0.76, -0.75, 1.52, 0.027);
+  }
+  if (player && g.car === 4) {
+    for (let j = 0; j < 5; j++)
+      rect(ink, -0.61, -1.12 + j * 0.048, 1.22, 0.035);
+  }
   rect(ink, -0.81, -0.9, 1.62, 0.052);
   rect(ink, -0.82, -0.32, 1.64, 0.18);
   rect("#ffdca3", -0.2, -0.59, 0.4, 0.124);
@@ -112,24 +122,36 @@ function vehicle(a, g, look) {
   for (const f of [-1, 1]) {
     c.save();
     c.scale(f, 1);
-    poly(
-      look !== a.v < 0
-        ? "#fff4c3"
-        : player && g.prev & 2
-          ? "#ffad57"
-          : "#ff1341",
-      0.3,
-      -0.75,
-      0.94,
-      -0.8,
-      0.9,
-      -0.62,
-      0.58,
-      -0.63,
-    );
-    rect("#ffede1", 0.52, -0.74, 0.36, 0.024);
+    if (player && g.car === 4) {
+      for (const x of [0.414, 0.716]) {
+        oval(ink, x, -0.731, 0.154, 0.154);
+        oval(g.prev & 2 ? "#ffbc6b" : "#ff263a", x, -0.731, 0.11, 0.11);
+        oval(ink, x, -0.731, 0.064, 0.064);
+      }
+    } else {
+      poly(
+        look !== a.v < 0
+          ? "#fff4c3"
+          : player && g.prev & 2
+            ? "#ffad57"
+            : "#ff1341",
+        0.3,
+        -0.75,
+        0.94,
+        -0.8,
+        0.9,
+        -0.62,
+        0.58,
+        -0.63,
+      );
+      rect("#ffede1", 0.52, -0.74, 0.36, 0.024);
+    }
     if (player)
-      for (const t of [0.56, 0.73]) {
+      for (const t of g.car === 4
+        ? [0.105]
+        : g.car === 3
+          ? [0.65]
+          : [0.56, 0.73]) {
         oval("#dad2cd", t, -0.21, 0.076, 0.076);
         oval(ink, t, -0.21, 0.057, 0.057);
       }

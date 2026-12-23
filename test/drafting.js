@@ -15,7 +15,8 @@ function duel(R, car = 0) {
   g.gate = R.gates.findIndex((z) => z > g.s);
   g.seg = R.segment(g.s);
   Object.assign(a, {
-    s: g.s + 20,
+    // Give the low-speed hatch a shorter run to pass on the wet climb.
+    s: g.s + (car === 3 && R === Rush.pnw ? 16 : 20),
     v: 55,
     d: 0,
     line: 0,
@@ -25,7 +26,7 @@ function duel(R, car = 0) {
   return g;
 }
 for (const R of [Rush, Rush.canyon, Rush.vegas, Rush.pnw]) {
-  for (const car of [0, 1, 2]) {
+  for (const car of R.garage.keys()) {
     const g = duel(R, car),
       solo = duel(R, car),
       replay = duel(R, car);
@@ -43,7 +44,7 @@ for (const R of [Rush, Rush.canyon, Rush.vegas, Rush.pnw]) {
       const steer = pull ? Math.round(R.clamp((3.6 - g.d) * 6, -8, 8)) : 0;
       const bits = 257 + steer * 32;
       for (const state of [g, solo, replay]) R.tick(state, bits);
-      assert(g.v <= 81.25);
+      assert(g.v <= (R.garage[car].boostSpeed ?? 81.25));
       if (g.events.some((e) => e[0] === "Slingshot!")) launches++;
       if (g.events.some((e) => e[0] === "Slingshot pass!")) passes++;
       peak = Math.max(peak, g.v - solo.v);

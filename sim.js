@@ -31,6 +31,30 @@ const garage = [
     handling: 0.87,
     boost: 1.22,
   },
+  {
+    name: "Viva XR",
+    mass: 1150,
+    body: "Hot hatch",
+    color: "#ff319e",
+    speed: 61,
+    accel: 1.13,
+    handling: 1.4,
+    response: 1.21,
+    halfLength: 2.16,
+    boost: 0.98,
+  },
+  {
+    name: "Fiamma V12",
+    mass: 1480,
+    body: "Supercar",
+    color: "#ff350e",
+    speed: 76,
+    accel: 0.96,
+    handling: 0.92,
+    boost: 0.8,
+    boostSpeed: 89,
+    scrubFactor: 0.72,
+  },
 ];
 function makeTrack(id) {
   const canyon = id === "canyon",
@@ -1316,7 +1340,9 @@ function makeTrack(id) {
           ? 3
           : car.van
             ? 2.66
-            : 2.41;
+            : car === g
+              ? (garage[g.car].halfLength ?? 2.41)
+              : 2.41;
       let w = halfWidth * u + halfLength * v,
         l = halfLength * u + halfWidth * v;
       // Reduced motion draws the unspun pose. Cover both poses without
@@ -1430,7 +1456,11 @@ function makeTrack(id) {
           if (!lateral && closing > 0) {
             const impulse = closing * (0.44 + 0.64 * fraction);
             front.v = min(
-              front.ai ? 65 * (hard ? 1.05 : 1.08) : front === g ? 81.25 : 69,
+              front.ai
+                ? 65 * (hard ? 1.05 : 1.08)
+                : front === g
+                  ? (garage[g.car].boostSpeed ?? 81.25)
+                  : 69,
               front.v + impulse,
             );
             rear.v = max(0, front.v - min(2, closing * 0.09));
@@ -1759,7 +1789,7 @@ function makeTrack(id) {
       opts.assist === "strong" ? 0.4 : opts.assist === "off" ? 1 : 0.77;
     // Ease into steering and let it unwind a little longer on release.
     const response = g.slip ? 0.045 : steer ? 0.18 : 0.16;
-    g.turn += (steer - g.turn) * response * grip;
+    g.turn += (steer - g.turn) * response * (spec.response ?? 1) * grip;
     // Tire scrub grows with sustained steering angle and speed. Use the
     // filtered wheel angle so taps and ordinary corrections stay free.
     const lock = hill(abs(g.turn), 0.53, 1);
@@ -1767,6 +1797,7 @@ function makeTrack(id) {
       g.flight || g.spin
         ? 0
         : (lock ** 1.5 *
+            (spec.scrubFactor ?? 1) *
             hill(g.v, 18, 52) *
             (g.v / 60) ** 2 *
             (g.slide ? 8 : 13)) /
@@ -1808,10 +1839,10 @@ function makeTrack(id) {
         g.v + acc * dt,
         0,
         g.nitro || g.mini
-          ? 81.25
+          ? (spec.boostSpeed ?? 81.25)
           : max(
               min(
-                81.25,
+                spec.boostSpeed ?? 81.25,
                 g.towCap +
                   (pnw
                     ? min(

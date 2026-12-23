@@ -66,7 +66,10 @@ async function run() {
       await submit({ ...data, log: log.slice(0, -1) }, 400);
       await submit({ ...data, log: [...log, 257] }, 400);
       await submit({ ...data, log: [-1, ...log.slice(1)] }, 400);
-      await submit({ ...data, opts: { ...opts, car: 3 } }, 400);
+      await submit(
+        { ...data, opts: { ...opts, car: Rush.garage.length } },
+        400,
+      );
       await submit({ ...data, opts: { ...opts, easy: true } }, 200);
       assert.deepEqual(await board(group + "assist"), [
         { name: "ACE", t: g.t },

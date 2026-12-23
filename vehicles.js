@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=rush4.5.2";
+import * as T from "./engine.js?v=rush4.6.0";
 const { sin, cos, PI, abs, pow } = Math;
 const paint = -1,
   glass = -2,
@@ -45,7 +45,12 @@ function makePlate(variant) {
   ctx.fillText("Pacific", 256, 40);
   ctx.fillStyle = "#12213c";
   ctx.font = "bold 130px sans-serif";
-  ctx.fillText(["RUSH GT", "APEX RS", "TMPST X"][variant], 256, 150, 454);
+  ctx.fillText(
+    ["RUSH GT", "APEX RS", "TMPST X", "VIVA XR", "V12"][variant],
+    256,
+    150,
+    454,
+  );
   for (const x of [82, 430])
     for (const y of [22, 155]) {
       ctx.beginPath();
@@ -257,6 +262,8 @@ function build(type, variant, low) {
   const coupe = (hero || racer) && variant === 1,
     wagon =
       (type === "road" && variant === 1) || ((hero || racer) && variant === 2);
+  const hatch = hero && variant === 3,
+    supercar = hero && variant === 4;
   const positions = [],
     normals = [],
     indices = [],
@@ -350,11 +357,39 @@ function build(type, variant, low) {
     [1.015, 0.56, -0.87, back - 0.43],
     [1.022, 0.01, 0.1, 0.11],
   ]);
-  const roof = coupe ? 1.315 : wagon ? 1.59 : cargo ? 2.03 : 1.447;
-  const tail = wagon || van ? back - 0.055 : truck ? 0.02 : 1.715;
-  const top = truck ? -0.04 : wagon || van ? tail - 0.19 : coupe ? 0.49 : 0.73;
-  const nose = cargo ? -1.73 : -1.22,
-    wind = cargo ? -1.31 : -0.46;
+  const roof = hatch
+    ? 1.49
+    : supercar
+      ? 1.29
+      : coupe
+        ? 1.315
+        : wagon
+          ? 1.59
+          : cargo
+            ? 2.03
+            : 1.447;
+  const tail = hatch
+    ? 2.16
+    : supercar
+      ? 1.32
+      : wagon || van
+        ? back - 0.055
+        : truck
+          ? 0.02
+          : 1.715;
+  const top = hatch
+    ? 1.73
+    : supercar
+      ? 0.39
+      : truck
+        ? -0.04
+        : wagon || van
+          ? tail - 0.19
+          : coupe
+            ? 0.49
+            : 0.73;
+  const nose = supercar ? -1.49 : cargo ? -1.73 : -1.22,
+    wind = supercar ? -0.64 : cargo ? -1.31 : -0.46;
   loft(glass, [
     [0.915, 0.893, nose - 0.09, tail + 0.03, 0.53],
     [1, 0.879, nose, tail, 0.53],
@@ -368,7 +403,7 @@ function build(type, variant, low) {
     [roof - 0.045, 0.701, wind, top, 0.61],
     [roof, 0.652, wind + 0.07, top - 0.04, 0.61],
   ]);
-  loft(paint, [
+  loft(hatch ? -8 : paint, [
     [roof - 0.054, 0.71, wind - 0.02, top + 0.02, 0.6],
     [roof - 0.009, 0.695, wind + 0.029, top - 0.025, 0.6],
     [roof + 0.028, 0.585, wind + 0.155, top - 0.15, 0.66],
@@ -412,7 +447,7 @@ function build(type, variant, low) {
   if (wagon) {
     block(trim, 0, 1.01, tail + 0.049, 1.48, 0.045, 0.065);
   }
-  if (!cargo && !wagon) {
+  if (!cargo && !wagon && !hatch) {
     loft(trim, [
       [0.982, 0.786, 1.98, 2.175],
       [1.007, 0.818, 2.086, 2.229],
@@ -505,7 +540,7 @@ function build(type, variant, low) {
         [0.991, 0.207, 0],
         [0.98, 0.246, 1.08],
       ]);
-      for (let z of truck ? [-0.42] : [0.01, 1.022])
+      for (let z of truck || supercar ? [-0.42] : [0.01, 1.022])
         block(chrome, f * 0.976, 0.82, z, 0.035, 0.025, 0.149);
     }
     for (let z of [-1.425, rearAxle]) {
@@ -599,7 +634,7 @@ function build(type, variant, low) {
       block(trim, 0.778 * f, 0.651, back + 0.019, 0.218, 0.36, 0.181);
       block(brake, 0.778 * f, 0.685, back + 0.115, 0.175, 0.224, 0.044);
       block(head, 0.778 * f, 0.557, back + 0.115, 0.17, 0.035, 0.04);
-    } else {
+    } else if (!supercar && !hatch) {
       // Swept twin boomerang lenses with dark housings and thin hot cores.
       // The glowing blades sit just above the sculpted tail, wrapping
       // around the shoulders at the same radius as the trunk skin.
@@ -671,7 +706,13 @@ function build(type, variant, low) {
           ],
     );
     if (!low) {
-      for (let x of hero || racer ? [0.557, 0.746] : [0.655]) {
+      for (let x of supercar
+        ? [0.1]
+        : hatch
+          ? [0.65]
+          : hero || racer
+            ? [0.557, 0.746]
+            : [0.655]) {
         disc(chrome, f * x, 0.288, back + 0.013, 0.069, 0.09);
         disc(black, f * x, 0.288, back + 0.06, 0.054, 0.013);
       }
@@ -688,8 +729,10 @@ function build(type, variant, low) {
     if (!low) {
       for (let i = -2; i <= 2; i++)
         block(black, i * 0.15, 0.233, 2.333, 0.018, 0.123, 0.065);
-      disc(chrome, 0, 0.87, 2.285, 0.059, 0.048);
-      disc(0x1c2441, 0, 0.87, 2.312, 0.044, 0.011);
+      if (!supercar && !hatch) {
+        disc(chrome, 0, 0.87, 2.285, 0.059, 0.048);
+        disc(0x1c2441, 0, 0.87, 2.312, 0.044, 0.011);
+      }
       block(black, 0, 0.681, 2.298, 0.49, 0.175, 0.034);
       if (!hero) block(0xffe5b2, 0, 0.683, 2.321, 0.434, 0.13, 0.019);
       loft(black, [
@@ -698,21 +741,136 @@ function build(type, variant, low) {
         [0.477, 0.693, -2.28, -1.81, 0.68],
         [0.5, 0.63, -2.274, -1.85, 0.69],
       ]);
-      loft(trim, [
-        [0.304, 0.016, -2.294, -2.23],
-        [0.648, 0.164, -2.282, -2.16],
-        [0.722, 0.153, -2.251, -2.16],
-      ]);
-      for (let f of [-1, 1])
-        line(chrome, 0.017, [
-          [0, 0.31, -2.312],
-          [f * 0.165, 0.654, -2.304],
-          [f * 0.153, 0.722, -2.273],
-          [0, 0.738, -2.258],
+      if (!supercar && !hatch) {
+        loft(trim, [
+          [0.304, 0.016, -2.294, -2.23],
+          [0.648, 0.164, -2.282, -2.16],
+          [0.722, 0.153, -2.251, -2.16],
         ]);
+        for (let f of [-1, 1])
+          line(chrome, 0.017, [
+            [0, 0.31, -2.312],
+            [f * 0.165, 0.654, -2.304],
+            [f * 0.153, 0.722, -2.273],
+            [0, 0.738, -2.258],
+          ]);
+      }
     }
   }
-  if (hero) {
+  if (hatch || supercar) {
+    block(-7, 0, 0.683, 2.328, 0.434, 0.149, 0.01);
+    for (const f of [-1, 1]) {
+      line(-8, 0.048, [
+        [f * 0.98, 0.205, -1.04],
+        [f * 1.003, 0.176, 0.16],
+        [f * 0.995, 0.24, 1.18],
+      ]);
+      line(head, 0.019, [
+        [f * 0.58, 0.734, -2.224],
+        [f * 0.777, 0.774, -2.087],
+        [f * 0.887, 0.785, -1.843],
+      ]);
+      for (let j = 0; j < 3; j++)
+        block(trim, f * 0.23, 0.355 + j * 0.05, -2.283, 0.45, 0.012, 0.021);
+    }
+  }
+  if (hatch) {
+    // Raised roof wing and a continuous light strip across the tailgate.
+    block(-8, 0, roof, 1.807, 1.53, 0.068, 0.434);
+    block(led, 0, roof - 0.03, 2.028, 0.55, 0.024, 0.017);
+    block(trim, 0, 0.864, 2.274, 1.23, 0.11, 0.052);
+    block(led, 0, 0.866, 2.308, 1.26, 0.016, 0.009);
+    for (const f of [-1, 1]) {
+      block(paint, f * 0.697, roof - 0.032, 1.768, 0.065, 0.112, 0.426);
+      const lens = [
+        [0.49, 0.866, 2.28],
+        [0.67, 0.86, 2.243],
+        [0.83, 0.836, 2.069],
+        [0.963, 0.792, 1.73],
+      ];
+      for (const [mat, r, offset] of [
+        [black, 0.08, 0],
+        [brake, 0.05, 0.04],
+        [led, 0.016, 0.084],
+      ]) {
+        line(
+          mat,
+          r,
+          lens.map(([x, y, z], i) => [
+            f * (x + (offset * i) / 3),
+            y,
+            z + offset * (1 - i / 3),
+          ]),
+        );
+      }
+      line(led, 0.013, [
+        [f * 0.51, 0.798, 2.336],
+        [f * 0.71, 0.785, 2.256],
+        [f * 0.87, 0.783, 2.09],
+      ]);
+      line(trim, 0.009, [
+        [f * 0.49, 0.797, 2.317],
+        [f * 0.39, 0.57, 2.283],
+        [0, 0.548, 2.285],
+      ]);
+    }
+  }
+  if (supercar) {
+    // Mid-engine deck with transverse louvers, scalloped intakes and quad lamps.
+    for (let i = 0; i < 7; i++)
+      block(
+        -8,
+        0,
+        1.041 - i * 0.005,
+        1.29 + i * 0.119,
+        1.06 + i * 0.034,
+        0.042,
+        0.079,
+      );
+    block(brake, 0, 1.034, 2.232, 0.68, 0.023, 0.023);
+    for (const f of [-1, 1]) {
+      line(paint, 0.072, [
+        [f * 0.572, 1.227, 0.331],
+        [f * 0.646, 1.101, 0.981],
+        [f * 0.74, 1.014, 1.61],
+        [f * 0.8, 0.969, 1.986],
+      ]);
+      add(
+        new T.SphereGeometry(1, 22, 14)
+          .scale(0.064, 0.166, 0.485)
+          .rotateX(-0.33)
+          .translate(f * 0.965, 0.566, 0.628),
+        -8,
+      );
+      line(paint, 0.032, [
+        [f * 0.988, 0.302, -0.73],
+        [f * 1.02, 0.384, 0.285],
+        [f * 1.01, 0.706, 1.026],
+      ]);
+      for (const x of [0.395, 0.663]) {
+        const z = x < 0.5 ? 2.301 : 2.243;
+        disc(black, f * x, 0.815, z - 0.075, 0.146, 0.174);
+        disc(brake, f * x, 0.815, z + 0.014, 0.114, 0.022);
+        add(
+          new T.TorusGeometry(0.088, 0.019, 8, 40).translate(
+            f * x,
+            0.815,
+            z + 0.032,
+          ),
+          led,
+        );
+        disc(trim, f * x, 0.815, z + 0.029, 0.06, 0.017);
+      }
+      for (let i = 0; i < 4; i++)
+        block(-8, f * (0.36 + i * 0.103), 0.219, 2.317, 0.026, 0.176, 0.174);
+      line(black, 0.03, [
+        [0, 0.48, 2.296],
+        [f * 0.47, 0.47, 2.269],
+        [f * 0.804, 0.522, 2.069],
+      ]);
+    }
+  }
+  if (hero && !supercar && !hatch) {
     // Rolled trunk lip, inset diffuser and twin shoulder creases.
     if (!wagon)
       line(trim, 0.018, [
@@ -906,6 +1064,19 @@ function build(type, variant, low) {
         [f * 0.64, 0.545, 2.237],
       ]);
     }
+  }
+  // Take length out between the axles, keeping the rotating tires round.
+  if (hatch) {
+    const shorten = (z) => z - Math.max(-1, Math.min(1, z)) * 0.25;
+    for (let i = 0; i < axles.length; i++) {
+      positions[3 * i + 2] = shorten(positions[3 * i + 2]);
+      axles[i] = shorten(axles[i]);
+    }
+  }
+  if (supercar) {
+    // Lower the beltline and greenhouse without lowering the hubs.
+    for (let i = 1; i < positions.length; i += 3)
+      if (positions[i] > 0.8) positions[i] = 0.8 + (positions[i] - 0.8) * 0.79;
   }
   const geometry = new T.BufferGeometry();
   for (let [name, values, size] of [

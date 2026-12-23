@@ -36,7 +36,16 @@ function drive(R, opts, { verify = true, shortcuts = false } = {}) {
     const boost =
       !near && g.v > 35 && g.boost > 0 && !g.off && Math.abs(d - g.d) < 0.8;
     const bits =
-      257 + 32 * Math.round(R.clamp((d - g.d) * 5, -8, 8)) + (boost ? 8 : 0);
+      257 +
+      32 *
+        Math.round(
+          R.clamp(
+            (d - g.d) * (5 / Math.max(1, R.garage[g.car].handling)),
+            -8,
+            8,
+          ),
+        ) +
+      (boost ? 8 : 0);
     const old = g.s;
     R.tick(g, bits);
     log.push(bits);
@@ -81,7 +90,7 @@ if (require.main === module) {
     "Track, car, result, seconds, place, hits, nearby rival ticks, rank changes, unresolved contacts, longest stall in ticks",
   );
   for (const R of [Rush, Rush.canyon, Rush.vegas, Rush.pnw]) {
-    for (let car = 0; car < 3; car++) {
+    for (let car = 0; car < Rush.garage.length; car++) {
       const opts = {
         car,
         seed: 10297,

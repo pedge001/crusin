@@ -1,4 +1,4 @@
-import * as T from "./engine.js?v=rush4.5.2";
+import * as T from "./engine.js?v=rush4.6.0";
 // A separate near camera keeps the dashboard fixed as road FOV widens.
 let cabin;
 function build() {

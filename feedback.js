@@ -19,6 +19,18 @@ const engines = [
     pulses: 2.5,
     partials: [1, 0.72, 0.32, 0.18, 0.08],
   },
+  {
+    idle: 970,
+    limit: 7850,
+    pulses: 2,
+    partials: [1, 0.66, 0.48, 0.23, 0.17, 0.14],
+  },
+  {
+    idle: 1100,
+    limit: 9200,
+    pulses: 6,
+    partials: [1, 0.4, 0.19, 0.13, 0.08, 0.045],
+  },
 ];
 const shifts = [0.23, 0.39, 0.55, 0.71, 0.87, 1.14];
 export function powertrain(g, bits, prior) {

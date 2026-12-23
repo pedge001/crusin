@@ -26,9 +26,14 @@ function run(R, r, car, take, ai = false) {
         ? r.side * (R.width(g.s) + (g.s < r.start - 10 ? -0.4 : 2))
         : 0;
     if (g.route) aim = R.branch(g.route, g.s).center;
-    const input = Math.round(R.clamp((aim - g.d) * 4, -8, 8));
+    // The V12 needs a gentler turn-in. Apply the same boost on both
+    // lines 100 metres past the fork, once the car is lined up.
+    const fast = R.garage[car].speed > 70;
+    const limit = fast && g.s < r.start - 30 ? 5 : 8;
+    const input = Math.round(R.clamp((aim - g.d) * 4, -limit, limit));
+    const boost = fast && g.s >= r.start + 100 ? 8 : 0;
     const old = a.s;
-    R.tick(g, ai ? 256 : 257 + 32 * input);
+    R.tick(g, ai ? 256 : 257 + 32 * input + boost);
     assert(a.s - old < 3, "unbounded progress");
     assert.equal(g.gate, r.gate);
     if (a.route) {

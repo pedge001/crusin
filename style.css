@@ -932,9 +932,9 @@ section:has(.lineup) h2 {
 }
 .lineup {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5vw;
-  max-width: 1230px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1.15vw;
+  max-width: 1580px;
   margin: auto;
 }
 section .ride {
@@ -944,7 +944,7 @@ section .ride {
   transform: none;
   color: white;
   letter-spacing: 0;
-  font: clamp(15px, 1.35vw, 21px) Bar;
+  font: clamp(13px, 1.05vw, 19px) Bar;
   text-align: left;
   padding: 0;
   background: #0e1729;
@@ -985,7 +985,7 @@ section .ride {
   width: 110%;
   margin: 0 -5%;
   filter: drop-shadow(0 9px 5px #030511ba);
-  height: min(24vh, 15vw);
+  height: min(22vh, 10.4vw, 190px);
   object-fit: contain;
 }
 .specs {
@@ -1031,7 +1031,16 @@ section .ride {
   margin: 0.85em auto 0.4em;
   color: #c6d1e4;
 }
-@media (max-width: 810px) and (orientation: portrait) {
+@media (max-width: 1050px) {
+  .lineup {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr));
+    gap: 16px;
+  }
+  .model img {
+    height: min(22vh, 15vw);
+  }
+}
+@media (max-width: 810px) and (orientation: portrait), (max-width: 500px) {
   .lineup {
     grid-template-columns: 1fr;
     gap: 1.8vh;

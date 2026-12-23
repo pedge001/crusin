@@ -2,6 +2,12 @@
 
 Choose **Play Game** to open track selection. All four routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
+## Five-car garage • 4.6.0
+
+* **Viva XR** is a pink, 1,150 kg hot hatch. Its short wheelbase, 140% handling and quicker steering response suit tight gaps and late turns. Use small inputs on a wet road. Top speed is 136 mph on level ground.
+* **Fiamma V12** is a scarlet mid-engine supercar. It reaches 170 mph on level ground and 199 mph with boost. It has a shorter boost tank and 92% handling. Line up early, then hit boost as you straighten out.
+* Rosso GT, Apex RS and Tempest X retain their original tuning and saved car numbers. The garage remembers your selection. On small screens, scroll down for the last two cars.
+
 ## Seattle finish • 4.5.2
 
 Rainforest Run carries the preceding leg’s cruising speed through Seattle. Rain still reduces grip. The clock, medal targets and rival tuning are unchanged. Deploy the complete release together. Previous Rainforest ghosts are incompatible with the updated physics. Existing leaderboard times stay on the board.
@@ -77,7 +83,7 @@ Physics changes start new personal ghost records for each track. Existing times 
 
 ## Graphics 3.3
 
-All three player cars have new paint, glass, wheel and light details. In Auto and Cinematic, a rear-facing camera captures nearby scenery for reflections on the player car. Performance mode, reduced motion and lower adaptive resolutions use simpler reflections.
+All five player cars have new paint, glass, wheel and light details. In Auto and Cinematic, a rear-facing camera captures nearby scenery for reflections on the player car. Performance mode, reduced motion and lower adaptive resolutions use simpler reflections.
 
 Vegas Run keeps mountains clear of the highway. Rock faces along Cajon and Mountain passes slow the car and push it away from the wall. The new collision rules use Vegas replay version 2, so previous Vegas ghosts no longer load. Existing leaderboard times remain.
 

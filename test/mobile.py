@@ -57,7 +57,9 @@ with sync_playwright() as pw:
                     p.locator("section").evaluate("el=>el.scrollTo(0,el.scrollHeight)")
                 p.wait_for_function("document.querySelector('section').scrollTop>0")
             p.locator("#"+course).tap()
-            p.locator("#ride"+str(i%3)).tap()
+            assert p.locator(".ride").count()==5
+            p.wait_for_function("Array.from(document.querySelectorAll('.ride img')).every(img=>img.naturalWidth>0)")
+            p.locator("#ride"+str([3,4,0,1][i])).tap()
             p.wait_for_function('parseInt(document.querySelector("#speed").innerText)>5')
             assert p.locator("#release").inner_text()==release
             for w,h in [(375,548),(740,315),(390,760),(320,460)]:

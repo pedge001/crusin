@@ -7,7 +7,7 @@ const { controller, powertrain } = await import(
     readFileSync(new URL("../feedback.js", import.meta.url)).toString("base64")
 );
 const tones = new Set();
-for (let car = 0; car < 3; car++) {
+for (let car = 0; car < Rush.garage.length; car++) {
   const g = Rush.create({ car });
   let last,
     changes = 0;
@@ -27,7 +27,7 @@ for (let car = 0; car < 3; car++) {
   g.t += 10;
   assert(powertrain(g, 257, last).load > powertrain(g, 256, last).load);
 }
-assert.equal(tones.size, 3);
+assert.equal(tones.size, Rush.garage.length);
 const calls = [];
 const pad = {
   vibrationActuator: {
