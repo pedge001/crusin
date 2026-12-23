@@ -10,6 +10,59 @@ const opts = {
   daily: 0,
   assist: "light",
 };
+// Measure the actual centreline at the road mesh spacing. Count a bend
+// when heading changes at least four degrees before reversing direction.
+function bends(start) {
+  const turns = [];
+  let heading = R.yaw(start),
+    previous = heading,
+    direction = 0;
+  for (let s = start + 5; s <= R.total; s += 5) {
+    const current = R.yaw(s);
+    const sign = Math.sign(current - previous);
+    if (direction && direction !== sign) {
+      const degrees = ((previous - heading) * 180) / Math.PI;
+      if (Math.abs(degrees) >= 4) turns.push(degrees);
+      heading = previous;
+    }
+    direction = sign;
+    previous = current;
+  }
+  const final = ((previous - heading) * 180) / Math.PI;
+  if (Math.abs(final) >= 4) turns.push(final);
+  return turns;
+}
+assert.equal(bends(0).length, 28 * 1.25);
+const closing = bends(Math.ceil((R.total * 0.75) / 5) * 5);
+assert.equal(closing.length, 10);
+assert(
+  closing.every(
+    (angle, i) => Math.abs(angle) > 10 && (!i || angle * closing[i - 1] < 0),
+  ),
+);
+for (let s = 4730; s <= 5010; s += 5) assert(R.x(s) === 0);
+for (let s = 5010; s <= R.total; s += 5)
+  assert(Math.abs(R.yaw(s) - R.yaw(s - 5)) < 0.022, "heading spike at " + s);
+assert.equal(R.x(R.total - 80), R.x(R.total));
+
+// Compare a quarter-second input on the straight bridge exit with v4.6.
+const previousTravel = [1.655, 1.506, 1.44, 2.495, 1.522];
+for (const car of R.garage.keys()) {
+  for (const sign of [-1, 1]) {
+    const g = Object.assign(R.create({ ...opts, car, assist: "off" }), {
+      s: 4930,
+      gate: 4,
+      seg: 4,
+      v: 45,
+      next: Infinity,
+      rivals: [],
+    });
+    for (let i = 0; i < 15; i++) R.tick(g, 257 + sign * 256);
+    const ratio = (g.d * sign) / previousTravel[car];
+    assert(ratio > 1.18 && ratio < 1.21);
+    assert(!g.hits && !g.off);
+  }
+}
 const run = R.create(opts),
   log = [],
   segments = new Set();
@@ -64,7 +117,13 @@ assert(Math.abs(run.time + run.t / 60 - 140) < 1e-6);
 for (const [car, spec] of R.garage.entries()) {
   const cruise = (60 * spec.speed) / 65;
   const g = Object.assign(R.create({ ...opts, car }), {
-    s: 5860, v: cruise, d: -2, gate: 4, seg: 4, next: Infinity, rivals: [],
+    s: 5860,
+    v: cruise,
+    d: -2,
+    gate: 4,
+    seg: 4,
+    next: Infinity,
+    rivals: [],
   });
   while (!g.done) {
     const steer = Math.round(R.clamp((-2 - g.d) * 4, -8, 8));

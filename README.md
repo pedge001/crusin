@@ -2,6 +2,12 @@
 
 Choose **Play Game** to open track selection. All four routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
+## Rainforest Run • 4.7.0
+
+After the lift bridge, follow the sweeping turns into Seattle. The final quarter has ten alternating bends, with an 80-metre straight to the finish. All five cars turn up to 24% harder at full steering on this course. Small corrections still work in the rain.
+
+The route remains 6.95 km long. The checkpoints, time bonuses, bridge timing and speed limits are unchanged. The revised route uses replay version 6. Old Rainforest Run ghosts stay in storage and will no longer play against the new layout. Existing leaderboard times remain. Deploy the server and client together.
+
 ## Five-car garage • 4.6.0
 
 * **Viva XR** is a pink, 1,150 kg hot hatch. Its short wheelbase, 140% handling and quicker steering response suit tight gaps and late turns. Use small inputs on a wet road. Top speed is 136 mph on level ground.

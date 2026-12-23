@@ -221,14 +221,58 @@ function makeTrack(id) {
         w -= 0.47 * hill(s, start - 45, start) * (1 - hill(s, end, end + 45));
     return w;
   }
+  // Each entry sets the road slope (lateral metres per forward metre)
+  // at a change of turn direction. Integrate smoothstep between knots so
+  // position, heading and curvature are continuous, including the straights.
+  const waterfront = [];
+  if (pnw) {
+    let start = 5010,
+      slope = 0,
+      offset = 0;
+    for (const [end, next] of [
+      [5220, 0.19],
+      [5420, -0.21],
+      [5570, 0.16],
+      [5780, -0.25],
+      [5930, 0.115],
+      [6060, -0.14],
+      [6250, 0.26],
+      [6460, -0.24],
+      [6580, 0.095],
+      [6730, -0.205],
+      [6870, 0],
+    ]) {
+      const length = end - start;
+      waterfront.push({
+        start,
+        end,
+        length,
+        offset,
+        slope,
+        delta: next - slope,
+      });
+      offset += (length * (slope + next)) / 2;
+      start = end;
+      slope = next;
+    }
+  }
+  function waterfrontX(s) {
+    const bend =
+      waterfront.find((b) => s < b.end) || waterfront[waterfront.length - 1];
+    const u = min(1, (s - bend.start) / bend.length);
+    return (
+      bend.offset +
+      bend.length * (bend.slope * u + bend.delta * u ** 3 * (1 - u / 2))
+    );
+  }
   function x(s) {
+    if (pnw && s >= waterfront[0].start) return waterfrontX(s);
     if (pnw)
       return (
         (1 - hill(s, 4450, 4710)) *
-          (13 * sin(s / 110) +
-            9 * sin(s / 69) +
-            8 * hill(s, 3300, 3530) * sin(s / 58)) +
-        hill(s, 5510, 5940) * 9 * sin((s - 5600) / 100)
+        (13 * sin(s / 110) +
+          9 * sin(s / 69) +
+          8 * hill(s, 3300, 3530) * sin(s / 58))
       );
     if (vegas) {
       const bend = (a, b) => hill(s, a - 160, a) * (1 - hill(s, b, b + 160));
@@ -1878,6 +1922,8 @@ function makeTrack(id) {
         min(1, g.v / 10) *
         (g.turn *
           spec.handling *
+          // Extra lock builds progressively, preserving fine corrections.
+          (pnw ? 1 + 0.24 * abs(g.turn) : 1) *
           (g.slide ? 12 : 9.3) *
           (g.off ? 0.7 : 1) *
           grip *
@@ -2385,7 +2431,7 @@ function makeTrack(id) {
     props,
     draftReady,
     rocks,
-    version: pnw ? 5 : vegas ? 7 : canyon ? 8 : 10,
+    version: pnw ? 6 : vegas ? 7 : canyon ? 8 : 10,
     create,
     total,
     canyonTrack: canyon,
