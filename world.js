@@ -1,5 +1,6 @@
-import { shadows, shadowPass, present } from "./effects.js?v=rush4.7.1";
-import * as T from "./engine.js?v=rush4.7.1";
+import { apron, forestSection } from "./forest.js?v=rush4.7.2";
+import { shadows, shadowPass, present } from "./effects.js?v=rush4.7.2";
+import * as T from "./engine.js?v=rush4.7.2";
 const load = new T.TextureLoader();
 export const photos = Object.fromEntries(
   [
@@ -12,7 +13,7 @@ export const photos = Object.fromEntries(
     "finish",
     "memorial",
     "hero",
-  ].map((id) => [id, load.load(id + ".webp?v=rush4.7.1")]),
+  ].map((id) => [id, load.load(id + ".webp?v=rush4.7.2")]),
 );
 // Independent channels for aggregate, ripples and surface roughness.
 const tile = document.createElement("canvas");
@@ -82,8 +83,8 @@ const road = new T.ShaderMaterial({
   uniforms: U,
   side: T.DoubleSide,
   vertexShader: `
-attribute vec3 track;attribute float station;varying float distanceOnRoad;
-varying vec3 path,p;
+attribute vec4 track;attribute float station;varying float distanceOnRoad;
+varying vec4 path;varying vec3 p;
 varying vec4 reflected;
 uniform mat4 vp;
 void main(){
@@ -92,7 +93,7 @@ reflected=vp*vec4(position,1.);
 gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
 }`,
   fragmentShader: `
-varying vec3 path,p;varying float distanceOnRoad;
+varying vec4 path;varying vec3 p;varying float distanceOnRoad;
 varying vec4 reflected;
 uniform sampler2D grit,mirrorMap,depthMap;
 uniform mat4 lightMatrix;
@@ -129,9 +130,40 @@ void main(){
  vec3 paint=d<0.&&line>.0?vec3(1.,.67,.19):vec3(.87,.86,.79);
  tar=mix(tar,paint+gritVal,max(line,divider)*(.8+.19*fine.b));
  tar=mix(tar,vec3(.83,.88,.93)+gritVal,snow*smoothstep(.14,.34,tracks+.14*coarse)*.64);
+ // Positive path.z is the lane count. Negative values select matching
+ // junction materials, in the same world-space lighting pass as the road.
+ float glossScale=1.;
+ if(path.z<0.){
+   float mottle=texture2D(grit,uv*vec2(.027,.006)).r;
+   float chips=texture2D(grit,uv*.043).g;
+   float grain=(fine.r-.5)*.21+(chips-.5)*.14+(mottle-.5)*.08;
+   float wear=abs(abs(d+.07*sin(s*.14))-.86);
+   float rut=1.-smoothstep(.12,.34+aa,wear+.08*(chips-.5));
+   float rim=smoothstep(.12,.95,edge+.25*(mottle-.5));
+   if(path.z < -3.5){
+     // Gravel shoulders, mossy banks and the river's dark riprap.
+     vec3 ground=path.z < -5.5 ? vec3(.235,.255,.26) :
+       path.z < -4.5 ? vec3(.22,.275,.166) : vec3(.30,.277,.249);
+     tar=ground+grain*1.55+(coarse-.5)*.12;
+     glossScale=.10;
+   }else if(path.z < -2.5){
+     // Weathered two-way asphalt, faded edge paint and a double yellow.
+     float yellow=1.-smoothstep(.047-aa,.047+aa,abs(abs(d)-.117));
+     float flake=smoothstep(.08,.49,mottle+.28*fine.g);
+     tar=vec3(.247,.252,.26)+grain-.043*rut;
+     tar=mix(tar,vec3(.96,.67,.19)+grain,yellow*flake*.88);
+     tar=mix(tar,vec3(.8,.78,.7)+grain,line*flake*.8);
+   }else{
+     vec3 earth=path.z < -1.5 ? vec3(.483,.342,.214) : vec3(.39,.283,.192);
+     tar=earth*(.65+.35*rim)+grain+(coarse-.5)*.085;
+     tar*=1.-rut*(.16+.16*mottle);
+     tar+=.1*smoothstep(.74,.91,chips)*(1.-rut);
+     glossScale=.14+.38*rut+.14*smoothstep(.48,.62,pools);
+   }
+ }
  float light=1.-.62*darkness;
  float forwardDist=s-car.y;
- float u=d-car.x;
+ float u=d+path.w-car.x;
  float beam=(1.-smoothstep(1.,4.+max(0.,forwardDist)*.14,abs(u)))*smoothstep(1.,6.,forwardDist)*(1.-smoothstep(12.,56.,forwardDist));
  vec3 base=tar*(light+lamps*beam*1.15*vec3(.85,.95,1.));
  float fresnel=pow(1.-clamp(abs(p.y-cameraPosition.y)/z,0.,1.),3.);
@@ -141,9 +173,9 @@ void main(){
  vec2 blur=vec2(.0014,rough*.61);
  vec3 shine=texture2D(mirrorMap,st).rgb*.4;
  shine+=.15*(texture2D(mirrorMap,st+blur).rgb+texture2D(mirrorMap,st-blur).rgb+texture2D(mirrorMap,st+blur*2.).rgb+texture2D(mirrorMap,st-blur*2.).rgb);
- shine=pow(shine,vec3(.55));float amount=wet*(.19+.57*fresnel)*(.66+.5*pools)*smoothstep(0.,.055,min(st.y,1.-st.y));
+ shine=pow(shine,vec3(.55));float amount=wet*glossScale*(.19+.57*fresnel)*(.66+.5*pools)*smoothstep(0.,.055,min(st.y,1.-st.y));
  base=mix(base,shine,amount);
- base+=shine*shine*wet*.23;
+ base+=shine*shine*wet*glossScale*.23;
  base*=1.-occlusion(p);
  float roadShadow=smoothstep(2.8,6.2,abs(forwardDist+1.4)+abs(u-1.2)*1.75);
  base*=mix(1.,.72,(1.-roadShadow)*(1.-darkness));
@@ -174,13 +206,77 @@ export function pavement(R, start) {
         const [X, Z] = R.world(m, w * sign);
         points.push(X, R.y(m), Z);
         stations.push(m);
-        path.push(sign * w, w, R.lanes(s));
+        path.push(sign * w, w, R.lanes(s), 0);
       }
     indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
   }
+  if (R.pnwTrack) {
+    // Sample both ends at the same stations as the highway, including across
+    // chunk boundaries. Clip the fork against the main edge at each merge.
+    for (const r of R.routes) {
+      const from = Math.max(start, r.start - apron);
+      const to = Math.min(start + 200, r.end + apron);
+      if (from >= to) continue;
+      const f = r.side,
+        old = r.kind === "old";
+      const materials = [
+        -4,
+        old ? -6 : -5,
+        old ? -3 : r.kind === "fire" ? -1 : -2,
+        -4,
+        old ? -6 : -5,
+      ];
+      function section(s) {
+        const { w, lane, taper, gap, inside, outside } = forestSection(R, r, s);
+        const lip = lane.height * Math.min(1, gap / 2);
+        return {
+          lane,
+          points: [
+            [w, 0],
+            [w + Math.min(3.05, gap * 0.45), 0],
+            [inside, lip],
+            [outside, lane.height],
+            [outside + 0.65 * taper, lane.height - 0.055 * taper],
+            [outside + 5 * taper, (old ? -2.65 : -0.55) * taper],
+          ],
+        };
+      }
+      let near = section(from);
+      for (let s = from; s < to; s += 2.5) {
+        const far = section(s + 2.5);
+        for (const [j, material] of materials.entries()) {
+          if (
+            j < 2 &&
+            near.points[2][0] === near.points[0][0] &&
+            far.points[2][0] === far.points[0][0]
+          )
+            continue;
+          const i = stations.length;
+          for (const [z, row] of [
+            [s, near],
+            [s + 2.5, far],
+          ]) {
+            for (const [offset, h] of [row.points[j], row.points[j + 1]]) {
+              const d = f * offset;
+              points.push(R.x(z) + d, R.y(z) + h, -z);
+              stations.push(z);
+              path.push(
+                d - row.lane.center,
+                row.lane.half,
+                material,
+                row.lane.center,
+              );
+            }
+          }
+          indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+        }
+        near = far;
+      }
+    }
+  }
   geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   geo.setAttribute("station", new T.Float32BufferAttribute(stations, 1));
-  geo.setAttribute("track", new T.Float32BufferAttribute(path, 3));
+  geo.setAttribute("track", new T.Float32BufferAttribute(path, 4));
   geo.setIndex(indices);
   const mesh = new T.Mesh(geo, road);
   mesh.layers.set(1);
@@ -261,16 +357,16 @@ export function drawWorld(gl, scene, cam, R, g, scale) {
   shadowPass(gl, scene, R, g, scale, U.darkness.value);
   cam.layers.enable(1);
   if (
-    !g.route &&
+    (!g.route || R.pnwTrack) &&
     U.wet.value > 0.1 &&
     scale > 0.6 &&
     !(R.canyonTrack && s > 6570 && s < 6960)
   ) {
     const w = Math.round(Math.min(innerWidth, 960) * scale * 0.8);
     target.setSize(w, Math.max(1, Math.round(w / cam.aspect)));
-    up.set(0, 1, (R.y(s + 4) - R.y(s - 4)) / 8).normalize();
+    up.set(0, 1, (R.roadY(g, s + 4) - R.roadY(g, s - 4)) / 8).normalize();
     const [X, Z] = R.world(s);
-    point.set(X, R.y(s), Z);
+    point.set(X, R.roadY(g), Z);
     reflected.projectionMatrix.copy(cam.projectionMatrix);
     reflected.position.copy(cam.position).sub(point).reflect(up).add(point);
     reflected.up.copy(cam.up).reflect(up);

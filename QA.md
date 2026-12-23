@@ -15,13 +15,17 @@ The automated driver scales steering corrections down for the Viva’s higher ha
 
 Four additional races took all three shortcuts on each course with traffic enabled. Isolated shortcut comparisons saved 2.03–5.20 seconds. The V12 driver uses partial steering on approach and boosts 100 metres after the fork on both lines. Rivals also entered and rejoined from every route in controlled tests.
 
+## Rainforest Run shortcut graphics • v4.7.2
+
+The geometry test compares the edges of adjacent strips and the ends of consecutive sections in the rendered pavement. All 604 sections passed, including the 20-metre approaches, exits and 200-metre loading boundaries. The same replay traversed Forest Fire Road, Old Highway and Timber Trail in WebGL and Canvas. The simulation and replay version are unchanged.
+
 ## Rainforest Run steering and turns
 
 Counting heading changes of at least 4° in one direction at five-metre intervals gives 35 bends, up from 28. The last quarter has ten bends of 11–28°. In the bridge exit test at 45 m/s, each car travelled 19–20% farther sideways during a quarter-second of full steering in either direction. The test also checks the straight bridge deck, smooth curve transitions and the final 80 metres.
 
 ## Findings and changes
 
-- **Terrain.** The Grand Canyon spiral now checks both decks in world space. A Highway 101 rock formation was moved outside the bypass. The scan checked 882,456 terrain triangles against the main roads and branches through 3.2 metres above pavement. Zero intersections remained.
+- **Terrain.** The Grand Canyon spiral now checks both decks in world space. A Highway 101 rock formation was moved outside the bypass. The scan checked 888,876 terrain triangles against the main roads and branches through 3.2 metres above pavement. Zero intersections remained.
 - **Solid obstacles and recovery.** All nine intentional boulders use collision bodies. The driver recovered at least 40 metres beyond each boulder with and without damage immunity. Tests also cover shortcut pileups, parked cars, barriers and oncoming traffic.
 - **Drafting.** All 20 controlled duels produced a clean slingshot pass. The Viva starts 16 metres behind on Rainforest Run. Other duels start 20 metres behind. Tests check acceleration, rival drafting and cancellation.
 - **Leaderboard.** The server computes times from inputs and requires an explicit replay version. Isolated HTTP tests cover deduplication, assisted scores, invalid inputs, missing or old versions, and invalid or misapplied seed signatures. These checks do not detect automated drivers.

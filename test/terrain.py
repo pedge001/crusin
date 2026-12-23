@@ -10,10 +10,11 @@ with sync_playwright() as pw:
     source = Path('view.js').read_text()
     page.route("**/view.js", lambda route: route.fulfill(content_type="text/javascript",body=source+probe))
     page.goto(os.getenv('RUSH_URL','http://localhost:3000'))
-    page.evaluate("async()=>{window.check=(await import('./view.js')).checkTerrain}")
+    page.evaluate("async()=>{window.probe=await import('./view.js')}")
+    print("Forest shortcut sections checked",page.evaluate("probe.checkForestJoins()"),flush=True)
     failures=0
     for track in ['coast','canyon','vegas','pnw']:
-        result=page.evaluate('id=>check(id==="coast"?Rush:Rush[id])',track)
+        result=page.evaluate('id=>probe.checkTerrain(id==="coast"?Rush:Rush[id])',track)
         print(track,result,flush=True)
         assert result['count']>0
         failures+=result['bad']

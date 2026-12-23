@@ -1,5 +1,5 @@
-import { roadsideParts } from "./roadside.js?v=rush4.7.1";
-import * as T from "./engine.js?v=rush4.7.1";
+import { roadsideParts } from "./roadside.js?v=rush4.7.2";
+import * as T from "./engine.js?v=rush4.7.2";
 
 // Light-space depth from cars, scenery and alpha-tested tree silhouettes.
 // The road is on its own layer and only receives the projected shadow.

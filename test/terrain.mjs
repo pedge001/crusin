@@ -126,3 +126,66 @@ export function checkTerrain(track) {
     examples: failures.slice(0, 12),
   };
 }
+
+// Check the actual indexed pavement. Every 2.5 m section must share its
+// ends with its neighbours, including across 200 m streaming boundaries.
+export function checkForestJoins() {
+  const track = Rush.pnw;
+  let sections = 0;
+  for (const r of track.routes) {
+    const from = r.start - 20,
+      to = r.end + 20;
+    const rows = new Map();
+    for (let start = Math.floor(from / 200) * 200; start < to; start += 200) {
+      const geo = pavement(track, start).geometry;
+      const { position, track: surface } = geo.attributes;
+      const vertex = (i) =>
+        new T.Vector3().fromBufferAttribute(position, geo.index.getX(i));
+      for (let i = 0; i < geo.index.count; i += 6) {
+        const s = -vertex(i).z;
+        if (s < from || s >= to) continue;
+        const road = surface.getZ(geo.index.getX(i)) > 0;
+        const row = rows.get(s) || [];
+        const quad = [vertex(i), vertex(i + 1), vertex(i + 2), vertex(i + 4)];
+        if (road && r.side < 0) row.push([quad[1], quad[0], quad[3], quad[2]]);
+        else row.push(quad);
+        rows.set(s, row);
+      }
+      geo.dispose();
+    }
+    let previous;
+    for (let s = from; s < to; s += 2.5) {
+      const row = rows.get(s);
+      const verify = (ok) => {
+        if (!ok) throw Error(r.name + " open seam at " + s);
+      };
+      verify(row?.length >= 4);
+      for (let i = 1; i < row.length; i++) {
+        verify(row[i - 1][1].equals(row[i][0]));
+        verify(row[i - 1][3].equals(row[i][2]));
+      }
+      const edge = (i) =>
+        row
+          .flatMap((q) => [q[i], q[i + 1]])
+          .filter((v, j, list) => !j || !v.equals(list[j - 1]));
+      const near = edge(0);
+      if (previous)
+        verify(
+          previous.length === near.length &&
+            near.every((v, i) => v.equals(previous[i])),
+        );
+      previous = edge(2);
+      if (s >= r.start && s < r.end) {
+        const lane = track.branch(r, s);
+        const outer = row.at(-3)[1];
+        verify(
+          Math.abs(outer.x - track.x(s) - lane.center - r.side * lane.half) <
+            0.0001,
+        );
+        verify(Math.abs(outer.y - track.y(s) - lane.height) < 0.0001);
+      }
+      sections++;
+    }
+  }
+  return sections;
+}

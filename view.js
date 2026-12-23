@@ -1,17 +1,18 @@
+import { apron, forestSection } from "./forest.js?v=rush4.7.2";
 import {
   vegasBlock,
   vegasMaterials,
   vegasLights,
-} from "./vegas.js?v=rush4.7.1";
-import { trails, roadside } from "./effects.js?v=rush4.7.1";
-import { cockpit } from "./cockpit.js?v=rush4.7.1";
-import { plants, foliage } from "./foliage.js?v=rush4.7.1";
+} from "./vegas.js?v=rush4.7.2";
+import { trails, roadside } from "./effects.js?v=rush4.7.2";
+import { cockpit } from "./cockpit.js?v=rush4.7.2";
+import { plants, foliage } from "./foliage.js?v=rush4.7.2";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.7.1";
-import * as T from "./engine.js?v=rush4.7.1";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.7.2";
+import * as T from "./engine.js?v=rush4.7.2";
 import {
   sky,
   lighting,
@@ -19,7 +20,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush4.7.1";
+} from "./world.js?v=rush4.7.2";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -215,9 +216,26 @@ const drivers = palette.map((c, i) => vehicle(c, "rival", i % 3)),
   pool = {};
 drivers.forEach((o) => scene.add(o));
 const signs = new Map();
-function sign(s, d, h, w, H, msg, bg = "#09655c", fg = "#fff8d9", angle = 0) {
+function sign(
+  s,
+  d,
+  h,
+  w,
+  H,
+  msg,
+  bg = "#09655c",
+  fg = "#fff8d9",
+  angle = 0,
+  onFork = false,
+) {
   const r = R.forkAt(s);
-  if (r && d * r.side > width(s) && msg !== "B2" && msg !== "SUNSET FUEL")
+  if (
+    !onFork &&
+    r &&
+    d * r.side > width(s) &&
+    msg !== "B2" &&
+    msg !== "SUNSET FUEL"
+  )
     return;
   const key = msg + bg + fg;
   if (!signs.has(key)) {
@@ -487,21 +505,35 @@ function forestBlock(s, X, Y, Z, w, j, slab, plant) {
   }
   if (tunnel) {
     slab(0, 7.4, w * 2 + 8, 1.7, 0x313339);
-    if (!R.tunnelAt(s - 5)) part(stone, 0x4c614b, X, Y + 12, Z, 16, 4.6, 9);
-  }
-  if (s === 3675) {
-    part(pole, 0xd5b894, X - 44, Y + 1, Z, 5, 8, 5);
-    part(pine, 0x3a7367, X - 44, Y + 7, Z, 6, 5, 6);
-    for (let i = 0; i < 8; i++)
-      box(
-        0x2e4144,
-        X - 44 + 4.8 * sin((i * PI) / 4),
-        Y + 3,
-        Z + 4.8 * cos((i * PI) / 4),
-        1.2,
-        2,
-        1.2,
-      );
+    if (!R.tunnelAt(s - 5)) {
+      part(stone, 0x4c614b, X, Y + 12, Z, 16, 4.6, 9);
+      if (s === 1625) {
+        // Carry the tunnel roof down to the hillside past the fire road.
+        for (const side of [-1, 1]) {
+          part(stone, 0x4a5144, X + side * 18, Y + 3, Z - 2, 9, 12, 10);
+          part(stone, 0x34463a, X + side * 31, Y + 1, Z - 5, 14, 19, 17);
+          for (let j = 0; j < 5; j++)
+            plant(
+              fir,
+              X + side * (12 + j * 4),
+              Y + 10,
+              Z - 5 + j,
+              11 + 4 * sin(j),
+              6,
+            );
+          box(0x75766c, X + side * (w + 2.5), Y + 3, Z + 2.5, 1.6, 7.5, 1);
+          light(
+            X + side * (w + 2.5),
+            Y + 4.85,
+            Z + 3.08,
+            0.46,
+            0.22,
+            0.08,
+            0xffdf9a,
+          );
+        }
+      }
+    }
   }
   if (s === 6900) {
     for (const f of [-1, 1])
@@ -597,8 +629,12 @@ function reserveForks() {
     batch.items = batch.items.filter(([m]) => {
       const e = m.elements,
         z = -e[14];
-      const r = R.routes.find((r) => z >= r.start - 22 && z <= r.end + 22);
-      if (!r) return true;
+      // Clear overhanging tree crowns beyond the ends of the paved apron.
+      const margin = R.pnwTrack && plants.has(batch.geo) ? 30 : 22;
+      const r = R.routes.find(
+        (r) => z >= r.start - margin && z <= r.end + margin,
+      );
+      if (!r || (R.pnwTrack && R.tunnelAt(z))) return true;
       const offset = (e[12] - x(z)) * r.side;
       if (offset < width(z) + 0.4) return true;
       if (batch.geo === mesa) {
@@ -610,8 +646,234 @@ function reserveForks() {
     });
   }
 }
+function gorgeLookout(X, Y, Z) {
+  // Ground the lookout on a rocky point above the water.
+  part(stone, 0x45524d, X - 44, Y - 2.9, Z, 12, 4, 10);
+  part(pole, 0x595a54, X - 44, Y - 1.75, Z, 6.5, 4.5, 6.5);
+  part(pole, 0x324e47, X - 44, Y + 5, Z, 5.35, 0.37, 5.35);
+  part(pole, 0x40524b, X - 44, Y + 10, Z, 0.095, 2, 0.095);
+  light(X - 44, Y + 11, Z, 0.25, 0.28, 0.25, 0xff7044);
+  part(pole, 0xd5b894, X - 44, Y + 1, Z, 5, 8, 5);
+  part(pine, 0x3a7367, X - 44, Y + 7, Z, 6, 5, 6);
+  for (let i = 0; i < 8; i++)
+    box(
+      0x2e4144,
+      X - 44 + 4.8 * sin((i * PI) / 4),
+      Y + 3,
+      Z + 4.8 * cos((i * PI) / 4),
+      1.2,
+      2,
+      1.2,
+    );
+}
+
+// Keep the detail work instanced with the surrounding forest. The continuous
+// road, bank and shoulder surfaces are part of pavement() in world.js.
+function forestFork(r, s, lane, X, Y, Z, strip, plant) {
+  const f = r.side,
+    z = -Z,
+    p = s - r.start;
+  const river = r.kind === "old",
+    timber = r.kind === "timber";
+  const space = Math.abs(lane.center) - lane.half - width(z);
+  const outer = X + f * lane.half;
+  const post = river ? 0x686c65 : timber ? 0x795137 : 0x584334;
+  const tape = river ? 0xffe0a5 : 0xffb12d;
+  // Set the highway rail on the original deck, not on the raised trail.
+  if (space > 3.5) {
+    const edge = x(z) + f * (width(z) + 2.55);
+    box(0x6f7876, edge, y(z) + 0.64, Z, 0.15, 0.31, 2.53);
+    batches["M" + cube.id].items.at(-1)[0].elements[8] =
+      x(s) - x(s + 2.5) + f * (width(s) - width(s + 2.5));
+    if (s % 5 === 0) box(0x444849, edge, y(z) + 0.35, Z, 0.14, 0.74, 0.16);
+  }
+  for (const side of [-1, 1]) {
+    if (side !== f && space < 3.5) continue;
+    const edge = X + side * lane.half;
+    if (river) {
+      strip(side * 0.13, 0.18, 0.32, 0.43, 0x575955, false, side);
+      strip(side * 0.13, 0.47, 0.35, 0.15, 0x898577, false, side);
+      strip(side * 0.13, 0.86, 0.13, 0.12, 0x394541, false, side);
+    } else {
+      strip(side * 0.095, 0.48, 0.18, 0.21, post, false, side);
+      strip(side * 0.095, 0.61, 0.2, 0.05, 0x988269, false, side);
+    }
+    if (s % 5 === 0) {
+      box(post, edge + side * 0.12, Y + 0.42, Z, 0.235, 1.08, 0.23);
+      if (s % 10 === 0) {
+        box(0x292f30, edge + side * 0.12, Y + 0.93, Z, 0.26, 0.24, 0.25);
+        light(
+          edge + side * 0.12,
+          Y + 0.93,
+          Z + 0.13,
+          0.176,
+          0.104,
+          0.026,
+          tape,
+        );
+      }
+    }
+  }
+  if (r.jump && p >= 190 && p < 205) {
+    // Sleeper deck and black/yellow nosing on the existing jump.
+    strip(0, 0.031, lane.half * 1.96, 0.054, p % 5 ? 0x7c563a : 0x957153);
+    for (const side of [-1, 1]) {
+      strip(side * 0.91, 0.07, 0.16, 0.04, 0x44392e);
+      strip(
+        -side * 0.33,
+        0.07,
+        0.33,
+        0.04,
+        p % 5 ? 0xffb434 : 0x292523,
+        false,
+        side,
+      );
+    }
+  }
+  if (s % 5 !== 0) return;
+  // A forest-service plaque just beyond the fork, mounted outside the rail.
+  if (p === 15) {
+    for (const t of [-1, 1])
+      box(post, outer + f * 2.55 + t * 1.26, Y + 0.87, Z, 0.15, 2.65, 0.15);
+    sign(
+      z,
+      lane.center + f * (lane.half + 2.55),
+      lane.height + 2,
+      3.5,
+      0.88,
+      river ? "OLD RIVER HWY" : timber ? "TIMBER RIDGE" : "FIRE ROAD 12",
+      river ? "#164c47" : "#583720",
+      "#fff1cf",
+      0,
+      true,
+    );
+  }
+  const ripple = sin(s * 1.731);
+  if (space > 6) {
+    const middle = (space + 2.7) * 0.5;
+    const base = y(z) + lane.height * 0.43 - 0.22;
+    const bank = x(z) + f * (width(z) + middle);
+    plant(brush, bank, base, Z, 1.25 + 0.36 * ripple, 2.1);
+    if (!river && space > 9 && s % 15 === 0)
+      plant(fir, bank, base, Z, 6 + 2 * ripple, 3.1);
+  }
+  if (river) {
+    if (s === 3675) gorgeLookout(x(z), y(z), Z);
+    // Gorge parapet, cast-iron lamp standards and riprap below the deck.
+    if (s % 35 === 0) {
+      const lamp = outer + f * 0.77;
+      part(pole, 0x263736, lamp, Y + 1.92, Z, 0.082, 4.35, 0.082);
+      part(pole, 0x374846, lamp, Y + 0.3, Z, 0.19, 0.9, 0.19);
+      box(0x243434, lamp, Y + 4.08, Z, 0.56, 0.09, 0.56);
+      light(lamp, Y + 4.38, Z, 0.38, 0.54, 0.38, 0xffde91);
+      part(pine, 0x2b4b48, lamp, Y + 4.82, Z, 0.49, 0.35, 0.49);
+    }
+    for (let k = 0; k < 3; k++) {
+      const q = sin(s * 3.181 + k * 7);
+      box(
+        k === 0 ? 0x639799 : 0x467d88,
+        outer + f * (8 + k * 6 + q * 2),
+        y(z) - 2.22,
+        Z + q * 2,
+        1.9 + q,
+        0.025,
+        0.09,
+      );
+    }
+    if (s % 10 === 0) {
+      part(
+        stone,
+        0x485553,
+        outer + f * (5.9 + ripple),
+        y(z) - 2.36,
+        Z,
+        2.5,
+        1.45 + 0.5 * ripple,
+        2.45,
+      );
+      plant(brush, outer + f * 1.46, Y - 0.99, Z, 1.4, 1.7);
+    }
+    return;
+  }
+  const h = (timber ? 10 : 17) + 4 * ripple;
+  plant(fir, outer + f * (6.8 + 1.35 * ripple), y(z) - 0.54, Z, h, h * 0.48);
+  if (s % 10 === 0)
+    plant(fir, outer + f * (14 - 3 * ripple), y(z) - 1, Z, h + 8, 10);
+  plant(
+    brush,
+    outer + f * (1.58 + 0.41 * ripple),
+    Y - 0.94,
+    Z,
+    1.68 + 0.53 * ripple,
+    2.26,
+  );
+  if (s % 15 === 0)
+    part(
+      rock,
+      0x465542,
+      outer + f * 3.52,
+      Y - 1.18,
+      Z,
+      1.44,
+      1.53 + 0.52 * ripple,
+      1.58,
+    );
+  if (timber && p % 45 === 25) {
+    // Stacked cedar, with pale end grain and timber stakes.
+    for (let row = 0; row < 3; row++)
+      for (let col = 0; col < 3 - row; col++) {
+        const bx = outer + f * (2.6 + col * 0.59 + row * 0.29),
+          by = Y - 0.45 + row * 0.53;
+        const length = 6.7 + 0.52 * sin(col * 7 + s + row);
+        part(pole, 0x633d27, bx, by, Z, 0.3, length, 0.3, 0, 0, PI / 2);
+        part(
+          pole,
+          0xc49460,
+          bx,
+          by,
+          Z + length / 2,
+          0.25,
+          0.023,
+          0.25,
+          0,
+          0,
+          PI / 2,
+        );
+      }
+    for (const t of [-2, 2])
+      box(0x493424, outer + f * 2.19, Y - 0.19, Z + t, 0.15, 2.3, 0.15);
+  }
+}
+
+// Taper the outside rail from the highway to the shortcut and back.
+function approachRails(r, start) {
+  for (const from of [r.start - apron, r.end]) {
+    const at = (s) => {
+      const { outside, taper } = forestSection(R, r, s);
+      return x(s) + r.side * (outside - 0.4 + 0.5 * taper);
+    };
+    for (
+      let s = Math.max(from, start);
+      s < Math.min(start + 200, from + apron);
+      s += 2.5
+    ) {
+      const X = (at(s) + at(s + 2.5)) * 0.5,
+        Y = (y(s) + y(s + 2.5)) * 0.5,
+        Z = -s - 1.25;
+      box(0x757a76, X, Y + 0.62, Z, 0.16, 0.26, 2.53);
+      const m = batches["M" + cube.id].items.at(-1)[0].elements;
+      m[8] = at(s) - at(s + 2.5);
+      m[9] = y(s) - y(s + 2.5);
+      if (s % 5 === 0) {
+        box(0x493f35, X, Y + 0.31, Z, 0.15, 0.78, 0.16);
+        light(X - r.side * 0.095, Y + 0.65, Z, 0.05, 0.11, 0.19, 0xffc56d);
+      }
+    }
+  }
+}
 function forkRoad(start, plant) {
   for (const r of R.routes) {
+    if (R.pnwTrack) approachRails(r, start);
     const f = r.side,
       k = r.kind;
     const dirt = ["dirt", "fire", "timber", "lake", "rail", "ravine"].includes(
@@ -671,6 +933,41 @@ function forkRoad(start, plant) {
       const ramp = k === "garage";
       const cover = mid.covered;
 
+      if (mid.obstacle) {
+        const post = mid.obstacle;
+        strip(
+          (-post * mid.inset) / 2,
+          0.65,
+          mid.inset,
+          1.3,
+          ramp ? 0x93601f : 0x886345,
+          false,
+          post,
+        );
+        strip(
+          -post * mid.inset,
+          0.94,
+          0.06,
+          0.24,
+          s % 5 ? 0xffb147 : 0x292428,
+          true,
+          post,
+        );
+        if (s % 5 === 0)
+          light(
+            X + post * (mid.half - 0.58),
+            Y + 1.39,
+            Z,
+            0.62,
+            0.13,
+            0.45,
+            0xffb32e,
+          );
+      }
+      if (R.pnwTrack) {
+        forestFork(r, s, mid, X, Y, Z, strip, plant);
+        continue;
+      }
       const outer = mid.half + 1;
       if (separated) {
         const inner = width(z) + 2.48;
@@ -739,37 +1036,6 @@ function forkRoad(start, plant) {
             );
           }
         }
-      }
-      if (mid.obstacle) {
-        const post = mid.obstacle;
-        strip(
-          (-post * mid.inset) / 2,
-          0.65,
-          mid.inset,
-          1.3,
-          ramp ? 0x93601f : 0x886345,
-          false,
-          post,
-        );
-        strip(
-          -post * mid.inset,
-          0.94,
-          0.06,
-          0.24,
-          s % 5 ? 0xffb147 : 0x292428,
-          true,
-          post,
-        );
-        if (s % 5 === 0)
-          light(
-            X + post * (mid.half - 0.58),
-            Y + 1.39,
-            Z,
-            0.62,
-            0.13,
-            0.45,
-            0xffb32e,
-          );
       }
       if (cover) {
         strip(0, 6.08, mid.half * 2 + 1.2, 0.79, 0x3e3943);
@@ -869,7 +1135,7 @@ function forkRoad(start, plant) {
           );
           if (!cover) light(verge, Y + 3, Z, 0.28, 6, 0.28, 0xffbc4c);
         }
-      } else if (k === "coastal" || k === "old") {
+      } else if (k === "coastal") {
         box(0x367a87, verge + f * 30, Y - 2, Z, 60, 0.4, 5.5);
         for (let n = 1; n < 4; n++)
           box(
@@ -887,23 +1153,6 @@ function forkRoad(start, plant) {
           part(pole, 0x445868, verge, Y + 2.7, Z, 0.12, 5.4, 0.12);
           light(verge, Y + 5.4, Z, 0.5, 0.44, 0.51, 0xffe195);
         }
-      } else if (k === "fire" || k === "timber") {
-        plant(fir, verge + f * 4, Y - 0.4, Z, 17 + 5 * sin(s), 8);
-        if (s % 20 === 0)
-          for (let n = 0; n < 3; n++)
-            part(
-              pole,
-              0x996441,
-              verge,
-              Y + 0.4 + 0.7 * n,
-              Z,
-              0.38,
-              7,
-              0.38,
-              0,
-              0,
-              PI / 2,
-            );
       } else if (k === "lake") {
         box(0xbfa787, verge + f * 23, Y - 0.45, Z, 48, 0.38, 5.3);
         if (s % 35 === 0) {

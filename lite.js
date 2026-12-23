@@ -1,4 +1,5 @@
-import { roadsideParts } from "./roadside.js?v=rush4.7.1";
+import { apron, forestSection } from "./forest.js?v=rush4.7.2";
+import { roadsideParts } from "./roadside.js?v=rush4.7.2";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 
@@ -313,6 +314,9 @@ export function render(g, view, look, intro, ghost) {
         Y,
       );
     }
+    const route = pnw
+      ? R.routes.find((r) => z >= r.start - apron && z < r.end + apron)
+      : R.forkAt(z);
     if (pnw && !tunnel) {
       const river = j === 0 || j === 3 || j === 5 || (z >= 4730 && z <= 5010);
       strip(-380, 380, j === 5 ? "#15223c" : "#344e41");
@@ -333,7 +337,11 @@ export function render(g, view, look, intro, ghost) {
       strip(-w, w, floor(u / 5) % 2 ? "#433d52" : "#403a50");
       for (const f of [-1, 1]) {
         strip(f * (w - 0.17), f * w, f === -dir ? "#ffca46" : "#fff1da");
-        if (!cuts.some(([a, b, d]) => z > a && z < b && f === dir * d))
+        if (
+          pnw
+            ? route?.side !== f * dir
+            : !cuts.some(([a, b, d]) => z > a && z < b && f === dir * d)
+        )
           strip(
             f * (w + 2.5),
             f * (w + 2.8),
@@ -346,20 +354,27 @@ export function render(g, view, look, intro, ghost) {
           strip(d - 0.065, d + 0.065, "#efe9db");
         }
     } else strip(-w - 3, w + 3, "#358dae");
-    const route = R.forkAt(z);
     if (route) {
-      const a = R.branch(route, z),
-        b = R.branch(route, z + dir);
+      function crossSection(at) {
+        if (!pnw) return R.branch(route, at);
+        const { lane, inside, outside } = forestSection(R, route, at);
+        lane.center = route.side * (inside + outside) * 0.5;
+        lane.half = (outside - inside) * 0.5;
+        return lane;
+      }
+      const a = crossSection(z),
+        b = crossSection(z + dir);
       const cx = X + dir * a.center * k,
         cy = Y - a.height * k;
       const dx = A + dir * b.center * t,
         dy = B - b.height * t;
       function lane(l, r, h, color) {
+        const taper = pnw ? b.half / a.half : 1;
         poly(
           color,
-          dx + l * t,
+          dx + l * taper * t,
           dy - h * t - 1,
-          dx + r * t,
+          dx + r * taper * t,
           dy - h * t - 1,
           cx + r * k,
           cy - h * k,
@@ -370,8 +385,26 @@ export function render(g, view, look, intro, ghost) {
       const h = a.half,
         kind = route.kind,
         garage = kind === "garage",
-        loose = route.traction < 0.9;
+        loose = kind !== "old" && route.traction < 0.9;
       const paint = garage ? "#69f1ff" : "#fcd577";
+      if (pnw) {
+        // Fill the bank between the elevated trail and the highway shoulder.
+        const f = route.side * dir;
+        const inner = Math.max(w, Math.abs(a.center) - a.half);
+        const innerFar = Math.max(width(z + dir), Math.abs(b.center) - b.half);
+        poly(
+          kind === "old" ? "#515958" : "#425238",
+          A + f * width(z + dir) * t,
+          B - 1,
+          A + f * innerFar * t,
+          dy - 1,
+          X + f * inner * k,
+          cy,
+          X + f * w * k,
+          Y,
+        );
+        lane(f * h, f * (h + 0.55), -0.04, "#584f41");
+      }
       lane(
         -h,
         h,
@@ -379,7 +412,9 @@ export function render(g, view, look, intro, ghost) {
         loose
           ? kind === "lake"
             ? "#c39d6f"
-            : "#845e43"
+            : kind === "fire"
+              ? "#70513a"
+              : "#845e43"
           : a.covered
             ? "#2a2839"
             : "#464953",
@@ -420,7 +455,19 @@ export function render(g, view, look, intro, ghost) {
       if (a.covered) lane(-h, h, 6, "#1f202d");
       if (kind === "rail")
         for (const d of [1, 2.4]) lane(h + d, h + d + 0.14, 0.19, "#553723");
-      if (u % 10 < 4) lane(-0.07, 0.07, 0.03, loose ? "#b89469" : "#dfdecd");
+      if (pnw) {
+        for (const side of [-1, 1]) {
+          if (loose)
+            lane(
+              side * 0.64,
+              side * 1.06,
+              0.02,
+              u % 7 < 2 ? "#503d31" : "#584235",
+            );
+          else lane(side * 0.06, side * 0.16, 0.02, "#d9ac52");
+        }
+      } else if (u % 10 < 4)
+        lane(-0.07, 0.07, 0.03, loose ? "#b89469" : "#dfdecd");
       if (route.jump && z - route.start > 190 && z - route.start < 205)
         lane(-h, h, 0.05, u % 5 < 2 ? paint : "#3a3240");
       if (u % 24 === 0)
@@ -429,7 +476,7 @@ export function render(g, view, look, intro, ghost) {
           () => {
             const f = route.side * dir;
             c.save();
-            c.translate(cx + f * k * (h + 2), cy);
+            c.translate(cx + f * k * (h + (pnw && loose ? 4 : 2)), cy);
             c.scale(f * k, k);
             if (kind === "fuel") {
               rect("#c41424", 0, -5, 14, 1);
@@ -442,12 +489,39 @@ export function render(g, view, look, intro, ghost) {
               rect("#251f3e", 1, -25, 14, 25);
               rect("#ff449c", 1, -24, 0.4, 23);
             } else if (kind === "fire" || kind === "timber") {
-              poly("#153d36", 0, -18, -2, 0, 7, 0);
+              const h = 16 + 2 * sin(u);
+              rect("#534029", 2.2, -h, 0.6, h);
+              for (let j = 0; j < 4; j++) {
+                const y = -h + j * 2.4;
+                poly(
+                  j % 2 ? "#194637" : "#123a36",
+                  2.5,
+                  y,
+                  0.6 - j,
+                  y + 6,
+                  4.4 + j,
+                  y + 6,
+                );
+              }
+              if (kind === "timber" && u % 48 === 0) {
+                for (const [x, y] of [
+                  [0, 0],
+                  [0.7, 0],
+                  [0.35, -0.57],
+                ]) {
+                  oval("#432a1f", x, y - 0.32, 0.36, 0.36);
+                  oval("#c18852", x, y - 0.32, 0.275, 0.275);
+                }
+              }
             } else if (
               kind === "coastal" ||
               kind === "old" ||
               kind === "lake"
             ) {
+              if (kind === "old") {
+                rect("#232e30", -0.16, -3.65, 0.54, 0.7);
+                rect("#ffe3a1", -0.1, -3.59, 0.42, 0.54);
+              }
               rect("#413932", 0, -3, 0.2, 3);
               rect(paint, 0, -3, 0.68, 0.3);
             } else
