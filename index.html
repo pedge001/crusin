@@ -16,7 +16,7 @@
   />
   <meta name="theme-color" content="#090f20" />
   <script type="module" src="pwa.js"></script>
-  <link rel="stylesheet" href="style.css?v=rush44" />
+  <link rel="stylesheet" href="style.css?v=rush4.5.2" />
   <canvas></canvas>
   <div id="menu">
     <main>
@@ -63,12 +63,13 @@
   <div id="hud" hidden>
     <div id="rank"></div>
     <div id="clock"></div>
+    <div id="draft" hidden><span></span><i></i></div>
     <div id="route"></div>
     <div id="banner"></div>
     <div id="speed"></div>
     <div id="power"></div>
     <div id="radio"></div>
-    <button id="pause" aria-label="Pause">Ⅱ</button>
+    <button id="pause" aria-label="Pause"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path fill="currentColor" d="M4 3h4v14H4zM12 3h4v14h-4z"/></svg></button>
     <div id="touch">
       <button data-key="ArrowLeft" aria-label="Steer left">
         <svg
@@ -102,6 +103,7 @@
     </div>
   </div>
   <section hidden></section>
-  <script src="sim.js?v=rush44"></script>
-  <script type="module" src="game.js?v=rush44"></script>
+  <span id="release">v4.5.2</span>
+  <script src="sim.js?v=rush4.5.2"></script>
+  <script type="module" src="game.js?v=rush4.5.2"></script>
 </html>

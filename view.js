@@ -1,13 +1,17 @@
-import { vegasBlock, vegasMaterials, vegasLights } from "./vegas.js?v=rush44";
-import { trails, roadside } from "./effects.js?v=rush44";
-import { cockpit } from "./cockpit.js?v=rush44";
-import { plants, foliage } from "./foliage.js?v=rush44";
+import {
+  vegasBlock,
+  vegasMaterials,
+  vegasLights,
+} from "./vegas.js?v=rush4.5.2";
+import { trails, roadside } from "./effects.js?v=rush4.5.2";
+import { cockpit } from "./cockpit.js?v=rush4.5.2";
+import { plants, foliage } from "./foliage.js?v=rush4.5.2";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush44";
-import * as T from "./engine.js?v=rush44";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.5.2";
+import * as T from "./engine.js?v=rush4.5.2";
 import {
   sky,
   lighting,
@@ -15,7 +19,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush44";
+} from "./world.js?v=rush4.5.2";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -1129,14 +1133,28 @@ function chunk(start) {
         continue;
       }
       if (bridge) {
-        if (s % 20 === 0) {
+        // A safe radial offset on the spiral can still put a boulder or
+        // tree across its straight approach or exit. Check both decks in
+        // world space, including the deformed stone's maximum radius.
+        function clearDecks(offset, radius) {
+          const [cx, cz] = R.world(m, offset);
+          const span = R.bridgeEnd - R.bridgeStart;
+          for (let z = -cz - radius - 1; z <= -cz + radius + 1; z++) {
+            const station = z <= R.bridgeStart ? z : z + span;
+            if (abs(cx - x(station)) < width(station) + radius + 2)
+              return false;
+          }
+          return true;
+        }
+        if (s % 20 === 0 && clearDecks(-48, 29)) {
           const h = 17 + 10 * sin(s);
           part(stone, 0x564f48, X - 48, Y - 7, Z, 23, h, 25);
         }
         slab(0, -0.43, w * 2 + 5.6, 0.78, 0x574638, 5.9);
         if (s % 10 === 0) {
-          part(stone, 0x313735, X - 18, Y - 22, Z, 8, 16 + 6 * sin(s), 12);
-          plant(fir, X - 13, Y - 12, Z, 16, 9);
+          if (clearDecks(-18, 14))
+            part(stone, 0x313735, X - 18, Y - 22, Z, 8, 16 + 6 * sin(s), 12);
+          if (clearDecks(-13, 5)) plant(fir, X - 13, Y - 12, Z, 16, 9);
         }
         if (s === 6760) box(0x15221e, X + 47, Y - 32, Z, 320, 3, 320);
       }
@@ -1585,7 +1603,7 @@ function buildDetails() {
       part(
         rock,
         0xffdcac,
-        x(1710) + 29,
+        x(1710) + R.branch(R.forkAt(1710), 1710).center + 25,
         y(1710),
         -1710 + j,
         17 - j * 2,
@@ -2032,7 +2050,22 @@ export function render(g, view, look, intro, ghost) {
   }
   cam.fov =
     (cam.aspect < 1 ? 80 : 62) +
-    (o.motion ? 0 : Math.min(12, g.v * 0.105 + (g.nitro ? 5 : 0)));
+    (o.motion
+      ? 0
+      : Math.min(
+          12,
+          g.v * 0.105 +
+            (g.nitro
+              ? 5
+              : g.sling
+                ? 4 *
+                  Math.min(
+                    1,
+                    g.sling / 24,
+                    (g.slingDuration + 1 - g.sling) / 12,
+                  )
+                : 0),
+        ));
   cam.updateProjectionMatrix();
   trails(scene, R, g, player);
   paintReflections(g);

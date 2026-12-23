@@ -489,6 +489,9 @@ function makeTrack(id) {
         [5050 + i * 33, -5.7 + (i % 3) * 0.4, "cone"],
         [6950 + i * 19, 6 - i * 0.24, "barrel"],
       );
+  const rocks = obstacles
+    .filter(([, , kind]) => kind === "rock")
+    .map(([s, d]) => Object.freeze({ s, d, v: 0, fixed: true, boulder: true }));
   const total = gates[5];
   const tunnels = pnw
     ? [
@@ -1302,9 +1305,18 @@ function makeTrack(id) {
         (car === g ? bodyAngle(g) : -(car.parkAngle || 0));
       const u = abs(cos(angle)),
         v = abs(sin(angle));
-      const halfWidth =
-        car === g && g.effect === "flip" && g.spin ? 1.91 : 1.11;
-      const halfLength = car.truck ? 3 : car.van ? 2.66 : 2.41;
+      const halfWidth = car.boulder
+        ? 1.3
+        : car === g && g.effect === "flip" && g.spin
+          ? 1.91
+          : 1.11;
+      const halfLength = car.boulder
+        ? 1
+        : car.truck
+          ? 3
+          : car.van
+            ? 2.66
+            : 2.41;
       let w = halfWidth * u + halfLength * v,
         l = halfLength * u + halfWidth * v;
       // Reduced motion draws the unspun pose. Cover both poses without
@@ -1385,6 +1397,8 @@ function makeTrack(id) {
       a.d = clamp(a.d, -limit, limit);
     }
     if (cars.some((a) => abs(a.s - patrol.s) < 8)) cars.push(patrol);
+    for (const rock of rocks)
+      if (cars.some((a) => abs(a.s - rock.s) < 8)) cars.push(rock);
     if (vegas && g.s < 440) cars.push(...parking);
     cars.sort((a, b) => a.s - b.s);
     // Iterative position constraints let a car transmit a push through
@@ -1396,6 +1410,7 @@ function makeTrack(id) {
         for (let j = i + 1; j < cars.length; j++) {
           const b = cars[j];
           if (b.s - a.s > 7) break;
+          if (a.fixed && b.fixed) continue;
           const hit = contact(g, a, b);
           if (!hit) continue;
           moved = true;
@@ -1420,7 +1435,10 @@ function makeTrack(id) {
             );
             rear.v = max(0, front.v - min(2, closing * 0.09));
           }
-          if (other) {
+          if (other?.boulder) {
+            crash(g.v > 35 ? "flip" : "scrape", 0);
+          } else if (other) {
+            clearWake(g);
             // Normal speed and mass ratio determine the impact at the contact patch.
             const sideSpeed = abs(g.turn) * 9.3 + abs(other.push || 0);
             const normal = headOn
@@ -1456,7 +1474,24 @@ function makeTrack(id) {
             }
           }
           if (lateral) {
+            // A narrow shoulder may have no room on the near side of a
+            // rock. Slide toward the open lane, even during crash immunity.
             const sign = across < 0 ? -1 : 1;
+            if (a.boulder || b.boulder) {
+              const rock = a.boulder ? a : b;
+              const car = rock === a ? b : a;
+              const sideOfRock = rock === a ? sign : -sign;
+              if (room(car, sideOfRock) < side + 0.016) {
+                const open = -Math.sign(rock.d);
+                car.d +=
+                  open *
+                  (side +
+                    0.016 +
+                    (2 * abs(across)) / cos(yaw((a.s + b.s) * 0.5)));
+                car.push = open * 2;
+                continue;
+              }
+            }
             const distance = (side + 0.016) * sign;
             const roomA = room(a, -sign),
               roomB = room(b, sign);
@@ -1510,7 +1545,7 @@ function makeTrack(id) {
     }
     // For a completely boxed-in pileup, place each remaining body in
     // the nearest free gap behind it, keeping already placed cars fixed.
-    const placed = [patrol, ...parking];
+    const placed = [patrol, ...parking, ...rocks];
     for (let i = cars.length - 1; i >= 0; i--) {
       const car = cars[i];
       if (car.fixed) continue;
@@ -1521,6 +1556,100 @@ function makeTrack(id) {
       }
       placed.push(car);
     }
+  }
+  // Sample the field before anyone moves. IDs keep the replay state acyclic.
+  const draftReady = 0.62;
+  function clearWake(a) {
+    a.draft = a.sling = a.wake = a.grace = 0;
+    a.tow = null;
+    a.passUntil = 0;
+  }
+  function airborneOrStopped(a) {
+    return (
+      a.v < 24 || a.spin || a.flight || a.h > 0.2 || a.finish || a.wait || a.off
+    );
+  }
+  function slipstream(g, a, cars, turn, drive) {
+    if (!drive || airborneOrStopped(a) || a.slide) {
+      clearWake(a);
+      return;
+    }
+    if (a.sling > 0) {
+      a.sling--;
+      return;
+    }
+    let leader,
+      nearest = 44;
+    for (const b of cars) {
+      if (a === b || a.route?.kind !== b.route?.kind || airborneOrStopped(b))
+        continue;
+      const distance = b.s - a.s;
+      if (distance < 5 || distance >= nearest || abs(b.d - a.d) > 1.95)
+        continue;
+      leader = b;
+      nearest = distance;
+    }
+    const prior =
+      a.tow === -1
+        ? g
+        : a.tow == null
+          ? null
+          : g.rivals.find((b) => b.i === a.tow);
+    if (
+      prior &&
+      (prior.route?.kind !== a.route?.kind || airborneOrStopped(prior))
+    )
+      clearWake(a);
+    const gap = prior ? prior.s - a.s : 0;
+    const offset = prior ? a.d - prior.d : 0;
+    if (
+      prior &&
+      a.grace > 0 &&
+      gap > 2 &&
+      gap < 44 &&
+      !airborneOrStopped(prior) &&
+      prior.route?.kind === a.route?.kind &&
+      abs(offset) > 1.6 &&
+      turn * offset > 0.18 &&
+      a.draft >= draftReady
+    ) {
+      a.sling = Math.round(a === g ? 84 + 42 * a.draft : 48 + 36 * a.draft);
+      a.slingDuration = a.sling;
+      a.draft = a.wake = a.grace = 0;
+      if (a === g) {
+        g.passUntil = g.t + 210;
+        g.passId = a.tow;
+        g.events.push(["Slingshot!"]);
+      }
+      return;
+    }
+    if (!leader) {
+      a.grace = max(0, (a.grace || 0) - 1);
+      a.wake = 0;
+      if (!a.grace) a.draft = 0;
+      return;
+    }
+    const alignment = 1 - hill(abs(a.d - leader.d), 0.6, 1.95);
+    const flow =
+      alignment *
+      (1 - hill(nearest, 16, 44)) *
+      hill(min(a.v, leader.v), 24, 45);
+    const id = leader === g ? -1 : leader.i;
+    if (a.tow !== id) {
+      a.draft = 0;
+    }
+    a.tow = id;
+    a.grace = 14;
+    a.wake = flow;
+    const wasReady = a.draft >= draftReady;
+    a.draft = clamp((a.draft || 0) + flow / (a === g ? 43 : 66), 0, 1);
+    if (a === g && !wasReady && a.draft >= draftReady)
+      g.events.push(["Draft ready"]);
+  }
+  function towForce(a) {
+    return a.sling > 0
+      ? min(1, a.sling / 22) * (a.ai ? 2.1 : 2.6)
+      : (a.wake || 0) * (0.28 + 0.72 * (a.draft || 0));
   }
   function tick(g, bits) {
     const spec = garage[g.car];
@@ -1612,6 +1741,17 @@ function makeTrack(id) {
       g.boost -= (dt * 27) / spec.boost;
       if (g.boost <= 0) g.lock = 1.5;
     }
+    const racers = [g, ...g.rivals];
+    slipstream(g, g, racers, steer || g.turn, gas && !brake);
+    for (const a of g.rivals)
+      slipstream(g, a, racers, a.line - a.d, a.s > launchEnd(a.i));
+    // Drag savings rise with speed squared, up to highway pace.
+    const tow = towForce(g) * min(1, (g.v / 60) ** 2);
+    // Let the car carry its earned speed as the wake falls away.
+    g.towCap = max(
+      tow * 5.6,
+      (g.towCap || 0) - (g.spin || brake ? 14 : 5) * dt,
+    );
     const spiral = canyon && g.s >= bridgeStart && g.s < bridgeEnd;
     const curve =
       (roadYaw(g, g.s + 12) - roadYaw(g)) / 12 + (spiral ? 0.011 : 0);
@@ -1658,6 +1798,7 @@ function makeTrack(id) {
       }
       if (acc > 0) acc *= spec.accel;
       if (g.nitro || g.mini) acc += 16;
+      else if (acc > 0) acc += tow * 4.2;
       if (g.slide) acc -= 3;
       acc -= g.scrub;
       if (cut) acc -= (1 - cut.traction) * 7;
@@ -1669,24 +1810,30 @@ function makeTrack(id) {
         g.nitro || g.mini
           ? 81.25
           : max(
-              pnw
-                ? min(
-                    spec.speed + clamp(-grade * 48, 0, 3.25),
-                    ([53, 60, 51, 59, 60, 46][segment(g.s)] * spec.speed) / 65,
-                  ) *
-                    (1 - climate.fog * 0.045) *
-                    (g.nw.vista > g.t ? 1.02 : 1)
-                : vegas
-                  ? min(
-                      spec.speed + clamp(-grade * 48, 0, 3.25),
-                      g.s < 370
-                        ? 36
-                        : g.s > 5850
-                          ? 46
-                          : spec.speed + clamp(-grade * 48, 0, 3.25),
-                    ) *
-                    (1 - climate.intensity * (climate.rain ? 0.02 : 0.03))
-                  : spec.speed + clamp(-grade * 48, 0, 3.25),
+              min(
+                81.25,
+                g.towCap +
+                  (pnw
+                    ? min(
+                        spec.speed + clamp(-grade * 48, 0, 3.25),
+                        // Keep the approach speed through Seattle. Rain affects grip.
+                        ([53, 60, 51, 59, 60, 60][segment(g.s)] * spec.speed) /
+                          65,
+                      ) *
+                      (1 - climate.fog * 0.045) *
+                      (g.nw.vista > g.t ? 1.02 : 1)
+                    : vegas
+                      ? min(
+                          spec.speed + clamp(-grade * 48, 0, 3.25),
+                          g.s < 370
+                            ? 36
+                            : g.s > 5850
+                              ? 46
+                              : spec.speed + clamp(-grade * 48, 0, 3.25),
+                        ) *
+                        (1 - climate.intensity * (climate.rain ? 0.02 : 0.03))
+                      : spec.speed + clamp(-grade * 48, 0, 3.25)),
+              ),
               g.v - 14 * dt,
             ),
       );
@@ -1716,6 +1863,7 @@ function makeTrack(id) {
       side = -f || Math.sign(g.turn) || 1,
     ) {
       if (g.immune || g.h > 1) return;
+      clearWake(g);
       g.hits++;
       g.damage = min(1, g.damage + energy * 0.85);
       g.damageSide = side;
@@ -1853,7 +2001,7 @@ function makeTrack(id) {
         if (k === "water") {
           g.slip = 1;
           emit("Wet road");
-        } else if (k === "rock") crash(g.v > 35 ? "flip" : "scrape", 0);
+        }
       }
     if (vegas) {
       const front = g.storm;
@@ -2094,7 +2242,7 @@ function makeTrack(id) {
         }
         if (gap < -8) a.responded = false;
         if (a.move === "grid" || (g.t + a.i * 3) % 8 === 0)
-          planMove(g, a, field, top + urge * blend);
+          planMove(g, a, field, top + (urge + towForce(a) * 2) * blend);
       }
       const sprint = hill(a.s, total - 850, total - 300) * p.kick * 3;
 
@@ -2102,7 +2250,10 @@ function makeTrack(id) {
         vegas && a.s < 370
           ? min(41 + a.i * 0.27, top)
           : top + (launchTop - top) * (1 - blend);
-      desired = min(a.limit, desired + blend * (sprint + urge + surge));
+      desired = min(
+        a.limit,
+        desired + blend * (sprint + urge + surge + 2 * towForce(a)),
+      );
       const launchAccel = (10.8 + (hard ? 7.8 : 0) - a.v * 0.119) * throttle;
       const accel = launchAccel * (1 - blend) + (8 + a.i * 0.25) * blend;
       a.v = clamp(
@@ -2150,6 +2301,15 @@ function makeTrack(id) {
       const delta = a.s - g.s,
         dx = g.d - a.d,
         r = 2.22;
+      if (g.passUntil >= g.t && a.ai && g.passId === a.i) {
+        if (a.route?.kind !== g.route?.kind) g.passUntil = 0;
+        else if (delta < -5) {
+          g.passUntil = 0;
+          g.boost += 15;
+          g.slingPasses = (g.slingPasses || 0) + 1;
+          emit("Slingshot pass!");
+        }
+      }
       if (abs(delta) > 7 || abs(dx) > 3.3) a.touching = false;
       if (delta < 0 && !a.passed) {
         a.passed = true;
@@ -2192,7 +2352,9 @@ function makeTrack(id) {
     rockOffset,
     mountain,
     props,
-    version: pnw ? 3 : hard ? 6 : 8,
+    draftReady,
+    rocks,
+    version: pnw ? 5 : vegas ? 7 : canyon ? 8 : 10,
     create,
     total,
     canyonTrack: canyon,

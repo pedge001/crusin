@@ -21,7 +21,7 @@ with sync_playwright() as playwright:
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: warnings.append(m.text) if m.type == "warning" else None)
         page.add_init_script(script)
-        page.goto("http://localhost:3000/")
+        page.goto(os.getenv("RUSH_URL","http://localhost:3000"))
         for selector in ["#start", "#coast", "#ride0"]:
             page.locator(selector).click(timeout=8000)
         page.keyboard.down("ArrowUp")

@@ -36,7 +36,12 @@ dialog.addEventListener("click", (e) => {
   if (e.target === dialog) dialog.close();
 });
 let ready = !!navigator.serviceWorker?.controller;
+let registration;
 function update() {
+  if (registration?.waiting && navigator.serviceWorker.controller) {
+    status.textContent = "Update ready · Close all game tabs and reopen";
+    return;
+  }
   status.textContent = ready
     ? navigator.onLine
       ? "Offline ready"
@@ -50,16 +55,21 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker
     .register("./sw.js", { updateViaCache: "none" })
     .then((reg) => {
-      reg.addEventListener("updatefound", () => {
+      registration = reg;
+      update();
+      const watch = () => {
         const worker = reg.installing;
         worker?.addEventListener("statechange", () => {
           if (
             worker.state === "installed" &&
             navigator.serviceWorker.controller
           )
-            status.textContent = "Update ready · Reopen to apply";
+            status.textContent =
+              "Update ready · Close all game tabs and reopen";
         });
-      });
+      };
+      watch();
+      reg.addEventListener("updatefound", watch);
       return navigator.serviceWorker.ready;
     })
     .then(() => {

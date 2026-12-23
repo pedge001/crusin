@@ -1,4 +1,4 @@
-import { controller, powertrain } from "./feedback.js?v=rush44";
+import { controller, powertrain } from "./feedback.js?v=rush4.5.2";
 const rumble = controller();
 let engineState, activePad;
 function silence() {
@@ -10,7 +10,7 @@ window.addEventListener("gamepaddisconnected", () => rumble.stop());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) rumble.stop();
 });
-import { weatherFX } from "./weather.js?v=rush44";
+import { weatherFX } from "./weather.js?v=rush4.5.2";
 import {
   impactSound,
   startAudio,
@@ -19,7 +19,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush44";
+} from "./audio.js?v=rush4.5.2";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -416,7 +416,7 @@ function setup(daily = false) {
             ? "<p>7.3 KM • 10 RACERS • PAR 2:15.7</p><p>Arizona to South Dakota in six compressed legs. Watch for dust, snow and wildlife. Each gate adds 22 seconds.</p><p>"
             : "<p><strong>12 KM &nbsp; • &nbsp; 10 RACERS &nbsp; • &nbsp; PAR 3:32</strong></p><p>Downtown LA → Hollywood Split → Valley Line → Conejo Descent → Ventura River → Rincon Point → Gaviota Pass</p><p>Beat the clock to win. Drift and pass close to charge boost. Hit the bridge jump at 90 mph or more.</p><p>") +
       help +
-      "</p><p>Touch the speed to change camera. Tap ♫ for radio.</p>" +
+      "</p><p>Stay on the gas behind a rival. When the draft meter turns gold, steer out to slingshot past. A clean pass earns 15 boost.</p><p>Touch the speed to change camera. Tap ♫ for radio.</p>" +
       (day ? "<p>Today’s challenge • " + challenge(R) + "</p>" : ""),
   );
   radio(0);
@@ -497,7 +497,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush44")).render;
+  render = (await import("./lite.js?v=rush4.5.2")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -533,6 +533,7 @@ async function loadRace(isDemo) {
   panel.hidden = true;
   menu.hidden = true;
   hud.hidden = false;
+  $("#draft").hidden = true;
   document.body.className = "play";
   $("#banner").textContent = trackName().toUpperCase() + "…";
   if (!render) {
@@ -542,7 +543,7 @@ async function loadRace(isDemo) {
         let timer;
         try {
           const module = await Promise.race([
-            import("./view.js?v=rush44"),
+            import("./view.js?v=rush4.5.2"),
             new Promise((_, reject) => {
               timer = setTimeout(
                 () => reject(Error("3D loading timed out")),
@@ -759,6 +760,8 @@ function result() {
           '</p><div id="status"></div>'
         : "") +
       "<p>" +
+      (g.slingPasses || 0) +
+      " slingshot passes • " +
       g.miss +
       " near misses • " +
       g.hits +
@@ -1075,6 +1078,13 @@ function step(bits) {
       cue(horn ? 138 : 440, horn ? 0.85 : 0.34, horn ? 116 : 880);
       if (msg === "Loose logs!" || msg === "Elk herd!") speak(msg);
       announce(msg, 80);
+    } else if (msg === "Draft ready") {
+      cue(660, 0.145, 990);
+    } else if (msg === "Slingshot!") {
+      cue(180, 0.24, 530);
+    } else if (msg === "Slingshot pass!") {
+      cue(730, 0.28, 1460);
+      announce("CLEAN PASS  +15 BOOST", 60);
     } else if (msg === "Crash") {
       impactSound(param, g.v);
       if (param === "flip") announce("ROLL OVER!");
@@ -1111,6 +1121,7 @@ function step(bits) {
     announce("BRIDGE • 90 MPH MIN", 20);
   if (g.done === "finish" && R !== Rush && !demo) {
     mode = "finish";
+    $("#draft").hidden = true;
     silence();
     cue(520, 0.68, 1040);
     $("#route").textContent = "6/6 • FINISH";
@@ -1135,11 +1146,13 @@ function rivalCue(g) {
     const gap = g.s - a.s;
     if (a.move === "grid" || gap < -6 || gap > 18 || Math.abs(gap) >= distance)
       continue;
-    if (!(
-      a.vsPlayer ||
-      g.t < a.counter ||
-      (a.v > g.v + 1 && Math.abs(a.d - g.d) < 5.4)
-    ))
+    if (
+      !(
+        a.vsPlayer ||
+        g.t < a.counter ||
+        (a.v > g.v + 1 && Math.abs(a.d - g.d) < 5.4)
+      )
+    )
       continue;
     nearest = a;
     distance = Math.abs(gap);
@@ -1191,6 +1204,23 @@ function draw() {
     "</small>" +
     rivalCue(g);
   $("#clock").textContent = Math.max(0, g.time).toFixed(1);
+  const draft = $("#draft");
+  draft.hidden = !(g.sling || g.draft > 0.055);
+  if (!draft.hidden) {
+    const ready = g.draft >= R.draftReady;
+    draft.className = g.sling ? "launch" : ready ? "ready" : "";
+    draft.firstElementChild.textContent = g.sling
+      ? "SLINGSHOT"
+      : ready
+        ? "DRAFT READY"
+        : "DRAFT";
+    draft.style.setProperty(
+      "--charge",
+      g.sling
+        ? Math.min(1, g.sling / g.slingDuration)
+        : Math.min(1, g.draft / R.draftReady),
+    );
+  }
   $("#clock").style.color = g.time <= 10 ? "#ff6754" : "white";
   $("#speed").innerHTML =
     Math.round(g.v * (opts.metric ? 3.6 : 2.237)) +

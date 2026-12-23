@@ -684,7 +684,7 @@ section .course {
 #canyon {
   --photo: url(canyon.webp);
 }
-section .course:is(:hover, :focus) {
+section .course:is(:focus-visible, :active) {
   outline: 3px solid #ffd246;
   outline-offset: 3px;
 }
@@ -1147,5 +1147,118 @@ section .ride {
   }
   .course em {
     font-size: 14px;
+  }
+}
+
+#hud #draft {
+  --air: #78f6ff;
+  left: 50%;
+  top: calc(2% + 2.35em);
+  transform: translateX(-50%) skew(-10deg);
+  width: clamp(100px, 11vw, 184px);
+  background: linear-gradient(90deg, #081831b8, #071329ed, #081831b8);
+  border-inline: 2px solid var(--air);
+  color: var(--air);
+}
+#draft span {
+  display: block;
+  font: 0.77em Race;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+}
+#draft i {
+  display: block;
+  height: 4px;
+  background: var(--air);
+  box-shadow: 0 0 8px var(--air);
+  transform-origin: left;
+  transform: scaleX(var(--charge));
+}
+#hud #draft.ready,
+#hud #draft.launch {
+  --air: #ffdf58;
+}
+#hud #draft.launch {
+  color: #fff;
+}
+@media (any-pointer: coarse), (max-width: 760px) {
+  #hud #draft {
+    top: calc(var(--top) + clamp(24px, 7vw, 34px) * 1.22);
+  }
+}
+
+/* Keep the installed build visible on a cached launch, menus and race HUD. */
+#release {
+  position: fixed;
+  z-index: 8;
+  top: calc(env(safe-area-inset-top, 0px) + 3px);
+  right: max(3%, env(safe-area-inset-right, 0px));
+  min-width: 44px;
+  padding: 1px 4px;
+  color: #eff6ff;
+  background: #091124a8;
+  border-radius: 3px;
+  text-align: center;
+  font:
+    600 10px/12px system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+#sound {
+  top: max(4%, calc(env(safe-area-inset-top, 0px) + 21px));
+}
+section {
+  position: fixed;
+  height: 100dvh;
+  bottom: auto;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+@media (any-pointer: coarse), (max-width: 760px) {
+  #release {
+    right: max(14px, env(safe-area-inset-right));
+  }
+  #pause {
+    top: calc(env(safe-area-inset-top, 0px) + 21px);
+  }
+}
+@media (orientation: portrait) and (max-height: 610px) {
+  section:has(.courses) {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
+  }
+  section:has(.courses) h2 {
+    font-size: 26px;
+    margin: 0 0 10px;
+  }
+  .courses {
+    gap: 6px;
+    margin-top: 0;
+  }
+  section .course {
+    min-height: 84px;
+    height: 17dvh;
+    padding: 5px 10px;
+    font-size: 20px;
+  }
+  section .course em {
+    font-size: 13px;
+  }
+}
+@media (max-height: 390px) {
+  #hud #draft {
+    font-size: 14px;
+  }
+  #hud #banner {
+    top: 26%;
+  }
+}
+@media (hover: hover) {
+  section .course:hover {
+    outline: 3px solid #ffd246;
+    outline-offset: 3px;
   }
 }

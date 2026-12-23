@@ -8,6 +8,7 @@ export function weatherFX(g, R) {
   const climate = R.seeded || R.canyonTrack ? R.weather(g) : {};
   const flakes = climate.snow && !R.tunnelAt(g.s);
   const dust = climate.dust || climate.wind;
+  const airflow = !g.opts.motion && (g.sling || g.draft > 0.055);
   const speed = g.nitro && !g.opts.motion;
   const rain =
     (R.seeded ? climate.rain : !R.canyonTrack && g.s < 1400) &&
@@ -24,7 +25,7 @@ export function weatherFX(g, R) {
               : 0,
       )
     : 0;
-  canvas.hidden = !(mist || dust || flakes || speed || rain);
+  canvas.hidden = !(airflow || mist || dust || flakes || speed || rain);
   if (canvas.hidden) return;
   const h = 600,
     w = Math.round((innerWidth / innerHeight) * h);
@@ -35,6 +36,26 @@ export function weatherFX(g, R) {
   ctx.clearRect(0, 0, w, h);
   const t = g.opts.motion ? 0 : g.t / 60;
   ctx.globalAlpha = 1;
+  // Tapered wind streaks stay near the periphery in either renderer.
+  if (airflow) {
+    ctx.save();
+    const energy = g.sling ? Math.min(1, g.sling / 24) : g.draft;
+    for (let i = 0; i < 24; i++) {
+      const side = i % 2 ? 1 : -1;
+      const z = (i * 0.618 + t * (g.sling ? 2.4 : 1.18)) % 1;
+      const dx = side * w * (0.24 + 0.32 * z * z);
+      const dy = (((i * 0.371) % 1) - 0.45) * h * (0.45 + 0.62 * z);
+      const scale = 1 + (g.sling ? 0.42 : 0.2) * z;
+      ctx.globalAlpha = Math.sin(z * Math.PI) * (0.15 + 0.52 * energy);
+      ctx.fillStyle = g.sling ? "#fff1ac" : "#a7faff";
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + dx, 260 + dy);
+      ctx.lineTo(w / 2 + dx * scale, 260 + dy * scale - z);
+      ctx.lineTo(w / 2 + dx * scale, 260 + dy * scale + z);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   if (mist) {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, "#dfedf000");

@@ -40,7 +40,9 @@ while (!run.done && run.t < 16000) {
 assert.equal(run.done, "finish");
 assert.equal(run.splits.length, 6);
 assert.equal(segments.size, 6);
-assert(Math.abs(run.t / 60 - 135.8) <= 3);
+// The final leg now carries the preceding section's pace through Seattle.
+// Measure the unboosted test driver independently of the displayed medal par.
+assert(Math.abs(run.t / 60 - 130.05) <= 3);
 const replay = R.create(opts);
 log.forEach((b) => R.tick(replay, b));
 assert.deepEqual(replay, run);
@@ -55,7 +57,24 @@ assert.equal(R.create().time, 30);
 assert.deepEqual(R.bonus, [22, 22, 22, 22, 22, 0]);
 assert(run.nw.logs.every((e) => e.start));
 assert(run.nw.elk.some((e) => e.start && e.count >= 4));
-assert(Math.abs(run.time - 4.2) <= 3);
+assert(Math.abs(run.time + run.t / 60 - 140) < 1e-6);
+
+// Cross the checkpoint at cruising speed with no tow, boost or traffic.
+// Stay left of the puddle so only the rain and road profile affect the car.
+for (const [car, spec] of R.garage.entries()) {
+  const cruise = (60 * spec.speed) / 65;
+  const g = Object.assign(R.create({ ...opts, car }), {
+    s: 5860, v: cruise, d: -2, gate: 4, seg: 4, next: Infinity, rivals: [],
+  });
+  while (!g.done) {
+    const steer = Math.round(R.clamp((-2 - g.d) * 4, -8, 8));
+    R.tick(g, 257 + 32 * steer);
+    assert(g.v >= cruise * 0.98, spec.name + " slowed at " + g.s);
+    assert(!g.nitro && !g.sling && !g.hits);
+    if (g.s > 6600) assert(R.weather(g).grip < 1);
+  }
+  assert.equal(g.done, "finish");
+}
 assert.deepEqual(run.nw, replay.nw);
 for (let daily = 20261210; daily < 20261216; daily++) {
   const a = R.create({ ...opts, daily });

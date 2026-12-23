@@ -1,4 +1,4 @@
-import { roadsideParts } from "./roadside.js?v=rush44";
+import { roadsideParts } from "./roadside.js?v=rush4.5.2";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 

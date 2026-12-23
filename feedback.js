@@ -85,6 +85,8 @@ export function controller() {
           if (kind === "scrape") offer(4, 105, 0.32, 0.7);
           else offer(6, kind === "flip" ? 350 : 225, 1, 0.78);
         }
+        if (name === "Draft ready") offer(2, 80, 0.09, 0.32);
+        if (name === "Slingshot!") offer(3, 190, 0.38, 0.48);
         if (name === "Break") offer(3, 85, 0.22, 0.5);
         if (name === "Hard landing!") offer(5, 190, 0.85, 0.4);
         if (name === "Clean landing!") offer(4, 95, 0.35, 0.14);

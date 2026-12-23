@@ -2,6 +2,22 @@
 
 Choose **Play Game** to open track selection. All four routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
+## Seattle finish • 4.5.2
+
+Rainforest Run carries the preceding leg’s cruising speed through Seattle. Rain still reduces grip. The clock, medal targets and rival tuning are unchanged. Deploy the complete release together. Previous Rainforest ghosts are incompatible with the updated physics. Existing leaderboard times stay on the board.
+
+## Quality checks • 4.5.1
+
+See the [QA report](QA.md) for results and instructions. Solid boulders change Highway 101 and Grand Canyon replay physics.
+
+## Drafting and slingshots • 4.5
+
+Hold the accelerator and follow a rival within 44 metres at racing speed. The closer and straighter you follow, the faster the blue meter fills. When it turns gold, steer into a clear lane while staying on the gas. A longer tow gives a longer burst. Clear that rival by five metres within 3.5 seconds of launch to earn 15 boost. Braking, drifting, contact or lifting off cancels the tow. Rivals can draft you and each other.
+
+The top-right label identifies the installed build, even offline. Close every open game tab and the installed app after an update, then reopen online.
+
+For later releases run `npm version patch --no-git-tag-version` (or substitute `minor` or `major`). The version script stamps the HTML label, asset URLs and worker cache from package.json. Run `npm test` before packaging.
+
 ## Install and play offline
 
 Use HTTPS on Railway or GitHub Pages, or localhost for development. The title screen reports **Offline ready** after the complete release has been cached. Open the installed app once online and wait for this message before going offline. Clearing site data or browser storage eviction requires another online visit.
@@ -95,7 +111,7 @@ Use Node 18 or newer. Run `npm start` and open http://localhost:3000 in a WebGL 
 - C cycles chase, high and in-car views. Hold B to look back. R and T change the radio. M toggles sound. Esc pauses. Hold Backspace to restart.
 - Standard gamepad uses left stick or D-pad, RT gas, LT brake, A drift, X boost, Y camera, bumpers radio, right stick click look back, Start pause and held Select restart.
 - Touch uses on-screen buttons and defaults to auto gas. Tap speed for camera or the station name for music. Enable tilt in the pre-race menu over HTTPS on a supported phone. Landscape is recommended.
-- Use the high view before the bridge jump. Stay above 90 mph. Wide yellow shoulders marked CUT give a temporary speed advantage.
+- Use the high view before the bridge jump. Stay above 90 mph. Look for gaps in the barriers to enter hidden shortcuts.
 - Settings include assisted steering, extra time, contrast choices, reduced motion, captions and audio levels. Strong steering, assisted braking and extended time have their own leaderboard class.
 
 ## Hosting

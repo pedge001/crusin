@@ -8,6 +8,8 @@ let vista = false,
   pnwRadio = false,
   vegasRadio = false,
   tireNoise,
+  wind,
+  windFilter,
   ambience,
   filter,
   lastChime = -1,
@@ -107,6 +109,14 @@ function initAudio() {
     source.connect(intake);
     intake.connect(hiss);
     hiss.connect(engine);
+    windFilter = ac.createBiquadFilter();
+    windFilter.type = "bandpass";
+    windFilter.Q.value = 0.84;
+    wind = ac.createGain();
+    wind.gain.value = 0;
+    source.connect(windFilter);
+    windFilter.connect(wind);
+    wind.connect(fx);
     source.start();
     setInterval(sequence, 40);
   }
@@ -215,6 +225,14 @@ export function speak(text) {
 }
 export function rev(g, state) {
   if (!ac) return;
+  const charge = g?.draft || 0;
+  const rush = Math.min(1, (g?.sling || 0) / 98);
+  windFilter.frequency.setTargetAtTime(
+    315 + charge * 870 + rush * 1620,
+    ac.currentTime,
+    0.11,
+  );
+  wind.gain.setTargetAtTime(0.24 * charge + 0.48 * rush, ac.currentTime, 0.07);
   const scrub =
     g && !g.flight && g.h < 0.1
       ? g.slide || g.spin

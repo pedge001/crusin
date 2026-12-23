@@ -69,7 +69,7 @@ function verify({ name, log, opts }) {
         : opts.track === "canyon"
           ? Rush.canyon
           : Rush;
-  if ((opts.version !== undefined || R !== Rush) && opts.version !== R.version)
+  if (opts.version !== R.version)
     throw Error();
   if (R.seeded) {
     if (!Number.isInteger(opts.seed) || opts.seed >>> 0 !== opts.seed)
@@ -137,7 +137,7 @@ function verify({ name, log, opts }) {
     },
   };
 }
-http
+const server = http
   .createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     const send = (status, data) => {
@@ -214,5 +214,6 @@ http
       res.setHeader("Content-Type", types[name.split(".")[1]]);
       res.end(data);
     });
-  })
-  .listen(process.env.PORT || 3000, "0.0.0.0");
+  });
+if (require.main === module) server.listen(process.env.PORT || 3000, "0.0.0.0");
+module.exports = server;

@@ -61,6 +61,11 @@ async function test() {
   await dispatch("install");
   await dispatch("activate");
   assert(claimed);
+  const release = require("../package.json").version;
+  const html = fs.readFileSync("index.html", "utf8");
+  assert(html.includes('id="release">v' + release + "<"));
+  assert(html.includes("game.js?v=rush" + release + '"'));
+  assert(cacheKey.endsWith(":v" + release));
   assert.deepEqual(deleted, [cacheKey + "-old"]);
   for (const file of fs.readdirSync(".")) {
     if (
