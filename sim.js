@@ -932,7 +932,7 @@ function makeTrack(id) {
       const d =
         side *
         (jam ? 1.68 + max(0, age - 3.7) * 6 : clamp(6.4 - age * 4.1, -9, 8));
-      for (let k = 0; k < (jam ? 2 : 1); k++) {
+      for (let k = 0; k < (e.z === 6620 ? 5 : jam ? 2 : 1); k++) {
         const animal = {
           s: e.z + 2.7 * k,
           d: d + side * k * 0.8,
@@ -1312,6 +1312,183 @@ function makeTrack(id) {
       }
     }
   }
+  // Stations use the same clock and lane envelope in both renderers and replays.
+  const shows = pnw
+    ? [
+        [835, "timber", 1, "Falling redwood"],
+        [4090, "flood", 1, "Water across road"],
+        [4890, "floatplane", -1, "Seaplane landing"],
+        [6330, "fans", -1],
+      ]
+    : vegas
+      ? [
+          [680, "fans", 1],
+          [1870, "plane", -1, "Stunt flight"],
+          [4600, "dice", 1, "Runaway dice"],
+          [5730, "parade", -1, "VIP convoy"],
+          [5880, "fireworks", 1],
+        ]
+      : canyon
+        ? [
+            [2480, "dust", -1, "Dust devil"],
+            [4040, "fans", 1],
+            [5170, "collapse", 1, "Shoulder collapsing"],
+          ]
+        : [
+            [800, "fans", 1],
+            [2460, "chopper", 1, "Low flyover"],
+            [3800, "roller", -1, "Runaway roller"],
+            [8130, "trailer", 1, "Jackknife"],
+            [10680, "fans", -1],
+          ];
+  function live(g) {
+    const frames = [];
+    for (const e of g.shows) {
+      const { z, type, side } = e,
+        delta = z - g.s;
+      if (delta > 350 || delta < -120) continue;
+      const age = e.start ? (g.t - e.start) / 60 : 0;
+      const u = smooth(hill(age, 0.16, 1.65)),
+        w = width(z);
+      let d = w + 4,
+        h = 0,
+        angle = 0,
+        yaw = 0,
+        edge = Infinity,
+        depth = 3;
+      switch (type) {
+        case "timber":
+          d = w + 3.7;
+          h = 0.48;
+          angle = u * 1.53;
+          edge = d - 5.4 * sin(angle);
+          break;
+        case "flood":
+          d = w + 3 - u * 1.18;
+          edge = d - 3.2;
+          depth = 6;
+          break;
+        case "plane":
+        case "floatplane":
+          d = type === "plane" ? 62 - 30 * age : 51 - 12 * min(2.5, age);
+          h =
+            type === "plane"
+              ? 14 + 5 * cos(age * 2.4)
+              : max(-0.7, 23 - 7.6 * age);
+          yaw =
+            type === "plane" ? 1.57 : 1.3 * (1 - smooth(hill(age, 1.6, 2.55)));
+          angle = type === "plane" && !g.opts.motion ? age * 3 : 0;
+          break;
+        case "dice":
+          d = w + 4 - u * 4.5 + 0.55 * sin(age * 3);
+          angle = age * 2.4;
+          h = 1.6 + 0.55 * abs(sin(angle * 2));
+          edge = d - 1.5;
+          break;
+        case "dust":
+          d = w + 4 - u * 3.25 + 0.68 * sin(age * 3);
+          edge = d - 1.65;
+          yaw = age * 4;
+          break;
+        case "collapse":
+          d = w + 0.65;
+          edge = d - 2.55 * u;
+          depth = 6;
+          angle = -u * 0.55;
+          break;
+        case "roller":
+          d = w + 4 - u * 4.9;
+          edge = d - 1.4;
+          yaw = -1.42;
+          break;
+        case "trailer":
+          d = w + 1.8;
+          yaw = u * 0.76;
+          edge = d - 4.2 * sin(yaw) - 1.18 * cos(yaw);
+          depth = 6;
+          break;
+        case "fireworks":
+          h = 28;
+          d = 13;
+          break;
+        case "fans":
+          d = w + 4.55;
+          break;
+        default:
+          continue;
+      }
+      frames.push({
+        e,
+        type,
+        z,
+        side,
+        d: d * side,
+        h,
+        age,
+        angle: angle * side,
+        yaw: yaw * side,
+        edge,
+        depth,
+        u,
+      });
+    }
+    return frames;
+  }
+  function showStep(g, field, crash, emit) {
+    for (const e of g.shows) {
+      const dist = e.z - g.s;
+      if (!e.start && dist >= 0 && dist <= 195) {
+        e.start = g.t;
+        if (e.type === "fans") emit("Drift past the crowd!");
+        else if (e.msg)
+          emit(
+            e.msg +
+              ([
+                "timber",
+                "flood",
+                "dust",
+                "collapse",
+                "dice",
+                "trailer",
+                "roller",
+              ].includes(e.type)
+                ? e.side > 0
+                  ? " • keep left"
+                  : " • keep right"
+                : ""),
+          );
+      }
+    }
+    for (const { e, type, z, side, edge, depth } of live(g)) {
+      if (type === "fans" && !e.won && abs(g.s - z) < 24 && g.slide && !g.off) {
+        e.won = true;
+        g.boost += 18;
+        emit("Crowd favorite! +18 boost");
+      }
+      if (!Number.isFinite(edge)) continue;
+      for (const a of field) {
+        if (a.route || abs(z - a.s) > depth || (a.h || 0) > 1.6) continue;
+        const over = side * a.d - (edge - 1.06);
+        if (over <= 0) continue;
+        const soft = type === "dust" || type === "flood";
+        if (!soft) a.d -= side * over;
+        if (a === g) {
+          if (e.hit) continue;
+          e.hit = true;
+          if (soft) {
+            g.slip = 0.62;
+            g.v *= 0.88;
+            emit(type === "dust" ? "Crosswind!" : "Hydroplaning!");
+          } else crash("scrape", -side, false, 0.62);
+          g.push = -side * 6;
+        } else if (a.showHit !== z) {
+          a.showHit = z;
+          a.v *= soft ? 0.88 : 0.85;
+          a.push = -side * 4;
+        }
+      }
+    }
+  }
   function create(opts = {}) {
     const seed = opts.daily ? Number(opts.daily) % 997 : 1;
     const modifier =
@@ -1324,6 +1501,8 @@ function makeTrack(id) {
       h: 0,
       t: 0,
       track: id,
+      shows: shows.map(([z, type, side, msg]) => ({ z, type, side, msg })),
+      golden: (runSeed || seed) % 13 === 7,
       car: Number.isInteger(opts.car) && garage[opts.car] ? opts.car : 0,
       modifier,
       nw: pnw ? northwest(runSeed, modifier) : null,
@@ -2312,18 +2491,23 @@ function makeTrack(id) {
       }
       if (vegas) {
         const city = z > 5350,
-          taxi = city && i % 4 === 0,
-          bus = city && i % 5 === 1,
-          limo = city && i % 5 === 2 && !taxi;
+          convoy = z >= 5520 && z < 5660,
+          taxi = !convoy && city && i % 4 === 0,
+          bus = !convoy && city && i % 5 === 1,
+          limo = convoy || (city && i % 5 === 2 && !taxi);
         const truck =
           bus ||
           limo ||
           (!city && z > 500 && (i % 5 === 1 || (j === 1 && i % 3 === 0)));
         const delivery = z < 360 && i === 1;
-        const frac = delivery ? 0.52 : ((lane + 0.5) / n) * 2 - 1;
+        const frac = convoy
+          ? -0.72
+          : delivery
+            ? 0.52
+            : ((lane + 0.5) / n) * 2 - 1;
         if (z < total - 45)
           g.traffic.push({
-            s: z,
+            s: convoy ? 5550 + (z - 5520) * 0.44 : z,
             d: frac * width(z),
             i,
             frac,
@@ -2529,6 +2713,7 @@ function makeTrack(id) {
       g.push = 0;
       emit("Recovered");
     }
+    showStep(g, field, crash, emit);
     separate(g, crash);
     for (const a of field)
       if (a.route) {
@@ -2575,6 +2760,7 @@ function makeTrack(id) {
   }
   return {
     garage,
+    live,
     crossing,
     overWater,
     camber,
@@ -2597,7 +2783,7 @@ function makeTrack(id) {
     props,
     draftReady,
     rocks,
-    version: pnw ? 8 : vegas ? 9 : canyon ? 10 : 12,
+    version: pnw ? 9 : vegas ? 10 : canyon ? 11 : 13,
     create,
     total,
     canyonTrack: canyon,

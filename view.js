@@ -1,18 +1,19 @@
-import { apron, forestSection } from "./forest.js?v=rush4.9.0";
+import { buildShow } from "./living.js?v=rush4.10.0";
+import { apron, forestSection } from "./forest.js?v=rush4.10.0";
 import {
   vegasBlock,
   vegasMaterials,
   vegasLights,
-} from "./vegas.js?v=rush4.9.0";
-import { trails, roadside } from "./effects.js?v=rush4.9.0";
-import { cockpit } from "./cockpit.js?v=rush4.9.0";
-import { plants, foliage } from "./foliage.js?v=rush4.9.0";
+} from "./vegas.js?v=rush4.10.0";
+import { trails, roadside } from "./effects.js?v=rush4.10.0";
+import { cockpit } from "./cockpit.js?v=rush4.10.0";
+import { plants, foliage } from "./foliage.js?v=rush4.10.0";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.9.0";
-import * as T from "./engine.js?v=rush4.9.0";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.10.0";
+import * as T from "./engine.js?v=rush4.10.0";
 import {
   sky,
   lighting,
@@ -20,7 +21,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush4.9.0";
+} from "./world.js?v=rush4.10.0";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -227,6 +228,7 @@ function sign(
   fg = "#fff8d9",
   angle = 0,
   onFork = false,
+  moving = false,
 ) {
   const r = R.forkAt(s);
   if (
@@ -275,6 +277,7 @@ function sign(
   obj.rotation.y = -yaw(s) + angle;
   wrap(obj);
   scene.add(obj);
+  if (moving) return obj;
   current.push(obj);
 }
 const plane = new T.PlaneGeometry();
@@ -1936,8 +1939,10 @@ let parked = R.patrol;
 patrol.position.set(x(parked.s) + parked.d, y(parked.s), -parked.s);
 patrol.rotation.y = -yaw(parked.s);
 scene.add(patrol);
+// Moving shapes use the ordinary lit material instead of static terrain coordinates.
+const actorBall = new T.IcosahedronGeometry(1, 1);
 const heli = group(() => {
-  part(rock, ink, 0, 0, 0, 1.5, 1.35, 3);
+  part(actorBall, ink, 0, 0, 0, 1.5, 1.35, 3);
   box(ink, 0, 0.27, 4, 0.44, 0.44, 6);
   box(ink, 0, 1, 6, 0.2, 2, 0.7);
   light(0, -0.4, -2.87, 0.44, 0.36, 0.3, 0xffcc00);
@@ -1945,6 +1950,112 @@ const heli = group(() => {
 const rotor = group(() => box(ink, 0, 1.51, 0, 12, 0.08, 0.2));
 heli.add(rotor);
 scene.add(heli);
+// Reuse the small set of moving scenery batches between races.
+const actors = new Map();
+function animateShows(g) {
+  for (const o of actors.values()) o.visible = false;
+  const quiet = g.opts.motion,
+    t = quiet ? 0 : g.t / 60;
+  for (const frame of R.live(g)) {
+    const { e, z, d, type, side, h, angle, yaw: heading, u } = frame;
+    const gold = g.golden || g.tricks >= 3;
+    const count = type === "fireworks" && !g.opts.flash ? 4 : 1;
+    for (let i = 0; i < count; i++) {
+      const key = type + i + gold;
+      if (!actors.has(key)) {
+        const obj = group(() =>
+          buildShow(
+            type,
+            gold,
+            (shape, c, X, Y, Z, w, H, l, ry = 0, rz = 0) => {
+              part(
+                { pole, pine, round: actorBall }[shape] || cube,
+                c,
+                X,
+                Y,
+                Z,
+                w,
+                H,
+                l,
+                ry,
+                rz,
+                0,
+                shape === "light",
+              );
+            },
+          ),
+        );
+        if (type === "dust") {
+          obj.children[0].material = new T.MeshBasicMaterial({
+            transparent: true,
+            opacity: 0.21,
+            depthWrite: false,
+          });
+        }
+        actors.set(key, obj);
+        scene.add(obj);
+      }
+      const obj = actors.get(key);
+      obj.visible = true;
+      obj.position.set(x(z) + d, R.deckY(z, d) + h, -z);
+      obj.rotation.set(0, -yaw(z) + heading, angle, "YXZ");
+      obj.scale.set(1, 1, 1);
+      if (type === "collapse") {
+        obj.rotation.z = 0;
+        obj.scale.x = Math.max(0.01, u);
+        obj.rotation.x =
+          atan((y(z + 5) - y(z - 5)) / 10) + 0.04 * u * sin(t * 6);
+        obj.position.y += 0.09 * u;
+      }
+      if (type === "flood") {
+        obj.scale.x = side;
+        obj.scale.y = 1 + 0.12 * sin(t * 12);
+      }
+      if (type === "fireworks") {
+        const phase = quiet || g.opts.flash ? 0.72 : (t * 0.61 + i * 0.27) % 1;
+        obj.position.x += (i - 1.5) * 24;
+        obj.position.y += i * 5 - 12 * phase * phase;
+        obj.scale.setScalar(0.035 + sin(phase * PI) * (0.65 + 0.22 * i));
+      }
+      if (type === "fans") {
+        obj.position.y += abs(sin(t * 6)) * (e.won ? 0.46 : 0.18);
+        // A second, downstream display stays readable after scoring.
+        const msg = e.won ? "CROWD +18" : "DRIFT HERE";
+        const board = "panel" + msg + side;
+        if (!actors.has(board)) {
+          const panel = sign(
+            z,
+            d,
+            5.4,
+            11,
+            2.4,
+            msg,
+            "#16082a",
+            e.won ? "#83ff96" : "#ffdd49",
+            0,
+            false,
+            true,
+          );
+          const bracket = group(() => {
+            box(0x3f4956, 0, 0, -0.23, 11.1, 2.5, 0.4);
+            box(0x5d6674, side * 5, -3.6, -0.24, 0.37, 7.3, 0.4);
+          });
+          bracket.scale.set(1 / 11, 1 / 2.4, 1);
+          panel.add(bracket);
+          actors.set(board, panel);
+        }
+        const panel = actors.get(board);
+        panel.visible = true;
+        panel.position.set(
+          x(z + 35) + side * (width(z + 35) - 1),
+          y(z + 35) + 6.5,
+          -z - 35,
+        );
+        panel.rotation.y = -yaw(z + 35) - side * 0.29;
+      }
+    }
+  }
+}
 const phantom = vehicle(0x66efff, "ghost");
 const glass = new T.MeshBasicMaterial({
   transparent: true,
@@ -2146,6 +2257,7 @@ export function render(g, view, look, intro, ghost) {
     vegas ? (s > 5510 ? 1 : 0) : !canyon && s < 2980 ? 1 : 0,
   );
   lighting(R, g, climate, dark, tunnel, scene.fog);
+  animateShows(g);
   forestMotion(g);
   debris(g);
   roadside(scene, R, g);
@@ -2161,7 +2273,11 @@ export function render(g, view, look, intro, ghost) {
       chunks.delete(k);
     }
   heli.visible = !R.pnwTrack && !vegas && !canyon && s < 2950;
-  heli.position.set(x(s + 49) + 10 * sin(s / 120), Y + 16, -s - 49);
+  heli.position.set(
+    x(s + 49) + 10 * sin(s / 120),
+    y(s + 49) + 16 - 9 * clamp(1 - abs(s - 2460) / 240, 0, 1),
+    -s - 49,
+  );
   rotor.rotation.y = g.t * 0.63;
   const used = {};
   for (const car of [...g.rivals, ...g.traffic, ...R.parking]) {
@@ -2456,10 +2572,10 @@ function wildlife(g) {
           return;
         }
         const fur = bull ? 0x8f5b36 : bison ? 0x633f29 : 0xbf8051;
-        part(stone, fur, 0, 1, 0, 1.08, bison ? 0.78 : 0.45, 0.47);
-        part(stone, fur, 0.74, 1.36, 0, 0.34, 0.65, 0.3, 0, -0.43);
-        part(stone, fur, 1.04, 1.78, 0, 0.41, 0.28, 0.26);
-        if (bison) part(stone, 0x513224, 0.55, 1.4, 0, 0.54, 0.64, 0.52);
+        part(actorBall, fur, 0, 1, 0, 1.08, bison ? 0.78 : 0.45, 0.47);
+        part(actorBall, fur, 0.74, 1.36, 0, 0.34, 0.65, 0.3, 0, -0.43);
+        part(actorBall, fur, 1.04, 1.78, 0, 0.41, 0.28, 0.26);
+        if (bison) part(actorBall, 0x513224, 0.55, 1.4, 0, 0.54, 0.64, 0.52);
         for (const f of [-1, 1]) {
           part(
             pole,
@@ -2504,7 +2620,18 @@ function wildlife(g) {
                 0.47,
                 f * 0.22,
               );
-          part(stone, fur, 0.86, 1.96, f * 0.19, 0.085, 0.14, 0.06, 0, 0.31);
+          part(
+            actorBall,
+            fur,
+            0.86,
+            1.96,
+            f * 0.19,
+            0.085,
+            0.14,
+            0.06,
+            0,
+            0.31,
+          );
         }
       });
       obj.userData.legs = [];
@@ -2647,7 +2774,20 @@ function debris(g) {
               j * 8,
               j * 2,
             );
-        } else part(stone, 0x9c7f65, 0, 0, 0, 0.89, 0.92, 0.8);
+        } else {
+          part(actorBall, 0x9c7f65, 0, 0, 0, 0.89, 0.92, 0.8);
+          for (let j = 0; j < 9; j++)
+            part(
+              actorBall,
+              0x9a6143,
+              1.13 * sin(j * 8),
+              0.87 * cos(j * 8),
+              sin(j) * 1.5,
+              0.14,
+              0.23,
+              0.22,
+            );
+        }
       });
       scene.add(mesh);
       hazards[i] = mesh;

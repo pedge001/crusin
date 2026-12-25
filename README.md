@@ -2,6 +2,15 @@
 
 Choose **Play Game** to open track selection. All four routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
+## Living world • 4.10.0
+
+Watch the shoulders and follow the keep-left or keep-right warnings. Drift on pavement within 24 metres of a crowd to earn 18 boost once per grandstand. Three clean stunts unlock gold scenery accents for the rest of the race. Some seeded runs start with them.
+
+- Rainforest Run adds a falling redwood, waterfall runoff and a floatplane landing alongside the bridge. Watch for logging trucks.
+- Highway 101 adds a roller and jackknifing trailer. The helicopter makes a low pass as you approach the summit.
+- Grand Canyon Run adds a moving dust devil, a crumbling shoulder and a larger stampede at the spiral approach.
+- Vegas Run adds a stunt plane, tumbling casino die, limousine convoy and fireworks over the Strip.
+
 ## Arcade driving • 4.9.0
 
 Double-tap Gas within a quarter second for a wheelie. Do it in the last 0.85 seconds before a marked jump at 85 mph or more for a backflip. Straighten out before landing to earn 36 boost. Hold drift and steer hard above 72 mph, then unwind on the road for 16 boost. Large rear impacts can pop rivals into the air. Guardrails kick the car back toward the road. Reduced motion keeps stunt rewards while steadying the camera.

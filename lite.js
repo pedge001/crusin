@@ -1,5 +1,6 @@
-import { apron, forestSection } from "./forest.js?v=rush4.9.0";
-import { roadsideParts } from "./roadside.js?v=rush4.9.0";
+import { buildShow } from "./living.js?v=rush4.10.0";
+import { apron, forestSection } from "./forest.js?v=rush4.10.0";
+import { roadsideParts } from "./roadside.js?v=rush4.10.0";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 
@@ -777,6 +778,48 @@ export function render(g, view, look, intro, ghost) {
       () => vehicle(a, g, look),
       R.roadY(a) - y(a.s) + R.camber(a.s) * a.d,
     );
+  for (const { e, type, z, d, h, angle, yaw: heading, side, u } of R.live(g)) {
+    add(
+      z,
+      d,
+      () => {
+        c.rotate(-angle * dir);
+        if (type === "collapse") c.scale(max(0.01, u), 1);
+        if (type === "flood") c.scale(side, 1);
+        if (type === "fireworks" && !g.opts.flash && !g.opts.motion) {
+          const pulse = 0.12 + abs(sin(g.t * 0.031));
+          c.scale(pulse, pulse);
+        }
+        buildShow(
+          type,
+          g.golden || g.tricks >= 3,
+          (shape, color, x, y, z, w, h, l, ry = 0, rz = 0) => {
+            const a = heading + ry;
+            const dx = (x * cos(a) + z * sin(a)) * dir;
+            const size = abs(w * cos(a)) + abs(l * sin(a));
+            const fill = "#" + color.toString(16).padStart(6, "0");
+            c.save();
+            c.translate(dx, -y);
+            c.rotate(-rz * dir);
+            if (shape === "round") oval(fill, 0, 0, size, h);
+            else if (shape === "pine")
+              poly(fill, -size, h / 2, 0, -h / 2, size, h / 2);
+            else rect(fill, -size / 2, -h / 2, size, h);
+            c.restore();
+          },
+        );
+      },
+      h + R.camber(z) * d,
+    );
+    if (type === "fans")
+      add(z + 35, d, () => {
+        rect(ink, -4, -6, 8, 2);
+        c.fillStyle = e.won ? "#7fff89" : "#ffe465";
+        c.textAlign = "center";
+        c.font = "bold 1px sans-serif";
+        c.fillText(e.won ? "CROWD +18" : "DRIFT HERE", 0, -4.7, 7);
+      });
+  }
   for (const a of g.debris)
     add(a.s, a.d, () =>
       a.type === "log"
