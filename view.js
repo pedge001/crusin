@@ -1,18 +1,18 @@
-import { apron, forestSection } from "./forest.js?v=rush4.8.0";
+import { apron, forestSection } from "./forest.js?v=rush4.9.0";
 import {
   vegasBlock,
   vegasMaterials,
   vegasLights,
-} from "./vegas.js?v=rush4.8.0";
-import { trails, roadside } from "./effects.js?v=rush4.8.0";
-import { cockpit } from "./cockpit.js?v=rush4.8.0";
-import { plants, foliage } from "./foliage.js?v=rush4.8.0";
+} from "./vegas.js?v=rush4.9.0";
+import { trails, roadside } from "./effects.js?v=rush4.9.0";
+import { cockpit } from "./cockpit.js?v=rush4.9.0";
+import { plants, foliage } from "./foliage.js?v=rush4.9.0";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.8.0";
-import * as T from "./engine.js?v=rush4.8.0";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.9.0";
+import * as T from "./engine.js?v=rush4.9.0";
 import {
   sky,
   lighting,
@@ -20,7 +20,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush4.8.0";
+} from "./world.js?v=rush4.9.0";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -2254,13 +2254,13 @@ export function render(g, view, look, intro, ghost) {
       : 0;
     obj.position.set(
       x(z) + car.d,
-      R.roadY(car) + R.camber(z) * car.d + lift,
+      R.roadY(car) + R.camber(z) * car.d + lift + (car.lift || 0),
       -z,
     );
     obj.rotation.set(
       atan((R.roadY(car, z + 4) - R.roadY(car)) / 4),
       -R.roadYaw(car) + (car.fixed ? car.parkAngle : car.v < 0 ? PI : 0),
-      atan(R.camber(z)),
+      atan(R.camber(z)) + (o.motion ? 0 : (car.lift || 0) * 0.24),
       "YXZ",
     );
     wrap(obj);
@@ -2279,26 +2279,32 @@ export function render(g, view, look, intro, ghost) {
     player = players[g.car];
     scene.add(player);
   }
+  const trick = o.motion ? 0 : g.roll * 2 * PI;
+  const wheelie = o.motion || g.flight ? 0 : 0.29 * sin((PI * g.mini) / 0.55);
+  const lean = o.motion ? 0 : g.lean * 0.53;
   player.visible = view !== 2 && !look;
   player.position.set(
     X,
     Y +
       R.camber(s) * D +
       g.h +
+      1.54 * wheelie +
+      0.94 * abs(lean) +
+      0.68 * (1 - cos(trick)) +
       (g.effect === "flip" ? sin((spin * Math.PI) / 1.5) * 0.97 : 0),
     -s,
   );
   player.rotation.set(
     g.flight && !o.motion
-      ? g.pitch
-      : atan((R.roadY(g, s + 4) - Y) / 4) + (g.mini ? 0.19 : 0),
+      ? g.pitch + trick
+      : atan((R.roadY(g, s + 4) - Y) / 4) + wheelie,
     -a - R.bodyAngle(g, spin),
     atan(R.camber(s)) +
       (g.effect === "flip"
         ? spin * 4.19 * g.damageSide
         : o.motion
           ? 0
-          : g.bank),
+          : g.bank + lean),
     "YXZ",
   );
   wrap(player);
@@ -2368,7 +2374,13 @@ export function render(g, view, look, intro, ghost) {
     cam.rotateZ(drama * g.damageSide * 0.094);
     cam.rotateY(drama * g.damageSide * 0.104);
   }
+  const rush = o.motion || look ? 0 : clamp((g.v - 62.6) / 16, 0, 1);
+  if (view !== 2 && !look && !o.motion) {
+    cam.translateZ(rush * 0.92 + sin(PI * g.roll) * 2.35);
+    cam.rotateZ(-0.12 * lean);
+  }
   cam.fov =
+    7 * rush +
     (cam.aspect < 1 ? 80 : 62) +
     (o.motion
       ? 0

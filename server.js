@@ -95,16 +95,19 @@ function verify({ name, log, opts }) {
     easy: !!opts.easy,
     brake: !!opts.brake,
   });
+  // Deduplicate identical driving even if auto gas changes between pedals.
+  const inputs = [];
   for (const bits of log) {
     if (
       !Number.isInteger(bits) ||
       bits < 0 ||
-      bits > 527 ||
-      bits & 16 ||
+      bits > 543 ||
+      (bits & 16 && !(bits & 1)) ||
       g.done
     )
       throw Error();
     R.tick(g, bits);
+    inputs.push((bits & ~16) | (g.armed === g.t + 52 ? 16 : 0));
   }
   if (g.done !== "finish") throw Error();
   const group =
@@ -119,10 +122,10 @@ function verify({ name, log, opts }) {
     .update(
       JSON.stringify(
         g.car
-          ? [g.car, R.seeded ? opts.seed : null, log]
+          ? [g.car, R.seeded ? opts.seed : null, inputs]
           : R.seeded
-            ? [opts.seed, log]
-            : log,
+            ? [opts.seed, inputs]
+            : inputs,
       ),
     )
     .digest("hex");

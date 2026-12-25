@@ -1373,6 +1373,14 @@ function makeTrack(id) {
       prev: 0,
       lastGas: -100,
       mini: 0,
+      armed: 0,
+      roll: 0,
+      flipping: false,
+      lean: 0,
+      balanced: false,
+      stuntLock: 0,
+      rebound: 0,
+      tricks: 0,
 
       rivals: drivers.map(({ name, style }, i) => ({
         style,
@@ -1604,6 +1612,21 @@ function makeTrack(id) {
               (headOn || closing > 5 || sideSpeed > 3.25)
             ) {
               const side = Math.sign(other.d - g.d) || Math.sign(g.turn) || 1;
+              // Keep the horizontal collision hull active throughout the launch.
+              if (
+                front.ai &&
+                rear === g &&
+                !lateral &&
+                !g.spin &&
+                !g.flight &&
+                closing > 18 &&
+                (g.nitro || g.mini || closing > 29)
+              ) {
+                front.launch = 1;
+                front.kick = clamp(closing * 0.33, 6, 10);
+                front.push = side * min(7, closing * 0.2);
+                g.events.push(["Rival airborne!"]);
+              }
               crash(
                 force > 31
                   ? "flip"
@@ -1808,6 +1831,11 @@ function makeTrack(id) {
     const emit = (...a) => g.events.push(a);
     g.events.length = 0;
     for (const car of [g, ...g.rivals, ...g.traffic]) {
+      if (car.launch) {
+        const age = car.launch++ / 60;
+        car.lift = max(0, age * (car.kick - 9.81 * age));
+        if (!car.lift) car.launch = 0;
+      }
       if (pnw) car.beforeLift = car.s <= lift - 3;
       if (car.push) {
         car.d += car.push * dt;
@@ -1831,12 +1859,21 @@ function makeTrack(id) {
     g.time -= dt;
     for (const k of ["immune", "spin", "lock", "slip", "mini"])
       g[k] = max(0, g[k] - dt);
-    const steer = ((bits >> 5) - 8) / 8,
+    const steer = (((bits >> 5) - 8) / 8) * (1 - hill(g.rebound, 0, 15)),
       gas = bits & 1,
       brake = bits & 2;
-    if (gas && !(g.prev & 1)) {
+    if (g.rebound) g.rebound--;
+    // Bit 4 marks automatic gas so tapping the pedal still works on touch.
+    if (
+      (bits & 17) === 1 &&
+      (g.prev & 17) !== 1 &&
+      !g.flight &&
+      !g.spin &&
+      !brake
+    ) {
       if (g.t - g.lastGas < 17 && !g.lock) {
         g.mini = 0.55;
+        g.armed = g.t + 52;
         g.lock = 2;
         emit("Wheelie!");
       }
@@ -1912,6 +1949,23 @@ function makeTrack(id) {
     // Ease into steering and let it unwind a little longer on release.
     const response = g.slip ? 0.045 : steer ? 0.18 : 0.16;
     g.turn += (steer - g.turn) * response * (spec.response ?? 1) * grip;
+    // Shift weight onto the outside tires, then unwind on pavement to score.
+    const balance =
+      g.slide && !g.off && g.v > 32 && abs(g.turn) > 0.69 && g.t > g.stuntLock;
+    const tilt = balance ? Math.sign(g.turn) : 0;
+    g.lean += clamp(tilt - g.lean, -0.074, 0.074);
+    if (abs(g.lean) > 0.92 && !g.balanced) {
+      g.balanced = true;
+      emit("Two wheels!");
+    }
+    if (g.off || g.flight || g.spin) g.balanced = false;
+    if (g.balanced && abs(g.lean) < 0.05) {
+      g.balanced = false;
+      g.tricks++;
+      g.stuntLock = g.t + 120;
+      g.boost += 16;
+      emit("Balanced! +16 boost");
+    }
     // Tire scrub grows with sustained steering angle and speed. Use the
     // filtered wheel angle so taps and ordinary corrections stay free.
     const lock = hill(abs(g.turn), 0.53, 1);
@@ -2019,6 +2073,12 @@ function makeTrack(id) {
     ) {
       if (g.immune || g.h > 1) return;
       clearWake(g);
+      g.armed = 0;
+      g.mini = 0;
+      g.flipping = false;
+      g.roll = 0;
+      g.lean = 0;
+      g.balanced = false;
       g.hits++;
       g.damage = min(1, g.damage + energy * 0.85);
       g.damageSide = side;
@@ -2081,7 +2141,14 @@ function makeTrack(id) {
         emit("Rock face!");
       }
     } else if (abs(g.d) - w > 2.2 && !cut) {
-      crash(g.v > 45 && abs(g.turn) > 0.6 ? "flip" : "scrape", -Math.sign(g.d));
+      const side = Math.sign(g.d);
+      const bounce = !g.immune && g.h < 1 && g.v > 20;
+      crash(g.v > 45 && abs(g.turn) > 0.6 ? "flip" : "scrape", -side);
+      if (bounce) {
+        g.push = -side * clamp(g.v * 0.28, 6, 14);
+        g.rebound = 24;
+        g.turn = -side * 0.36;
+      }
       g.d = Math.sign(g.d) * (w + 0.55);
     }
     // Ballistic motion in world height, with the moving road as the landing surface.
@@ -2114,13 +2181,22 @@ function makeTrack(id) {
                 g.v * rise,
                 g.v * (cut ? slope : slopeAt(g.s + 4)) + g.v * 0.092,
               );
+        g.flipping = !!lip && g.t <= g.armed && g.v >= 38 && !g.spin;
+        g.armed = 0;
+        g.lean = 0;
+        g.balanced = false;
+        if (g.flipping) {
+          g.vertical = max(g.vertical, g.v * slope + 8.4);
+          g.mini = 0;
+        }
         g.airDrift = g.turn * 4.6;
         g.bank = g.turn * 0.12;
-        emit("Air time!");
+        emit(g.flipping ? "Backflip!" : "Air time!");
       }
     }
     if (g.flight) {
       g.air += dt;
+      if (g.flipping) g.roll = min(1, g.flight / 64);
       g.h += roadY(g, old) - roadY(g) + g.vertical * dt - 4.905 * dt * dt;
       g.vertical -= 9.81 * dt;
       g.pitch = clamp(Math.atan2(g.vertical, max(15, g.v)), -0.27, 0.27);
@@ -2129,6 +2205,7 @@ function makeTrack(id) {
         const rollover = g.effect === "flip" && g.immune > 0;
         const clean =
           !rollover &&
+          (!g.flipping || g.roll === 1) &&
           !g.spin &&
           abs(g.bank) < 0.225 &&
           (cut
@@ -2141,15 +2218,18 @@ function makeTrack(id) {
         g.pitch = 0;
         g.compression = clamp(impact / 9, 0.25, 1);
         if (clean) {
-          g.boost += 12;
+          g.boost += g.flipping ? 36 : 12;
+          if (g.flipping) g.tricks++;
           g.landings++;
-          emit("Clean landing!");
+          emit(g.flipping ? "Backflip landed! +36 boost" : "Clean landing!");
         } else if (!rollover) {
           g.slip = 0.53;
           g.push = clamp(g.bank * 16, -6, 6);
           g.v *= 0.89;
           emit("Hard landing!");
         }
+        g.flipping = false;
+        g.roll = 0;
         g.bank = 0;
         g.airDrift = 0;
       } else g.flight++;
@@ -2517,7 +2597,7 @@ function makeTrack(id) {
     props,
     draftReady,
     rocks,
-    version: pnw ? 7 : vegas ? 8 : canyon ? 9 : 11,
+    version: pnw ? 8 : vegas ? 9 : canyon ? 10 : 12,
     create,
     total,
     canyonTrack: canyon,

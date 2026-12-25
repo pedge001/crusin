@@ -1,5 +1,5 @@
-import { apron, forestSection } from "./forest.js?v=rush4.8.0";
-import { roadsideParts } from "./roadside.js?v=rush4.8.0";
+import { apron, forestSection } from "./forest.js?v=rush4.9.0";
+import { roadsideParts } from "./roadside.js?v=rush4.9.0";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 
@@ -60,8 +60,21 @@ function vehicle(a, g, look) {
       ? ink
       : paints[a.i % 9];
   oval("#1b112a9c", 0, 0, 1.13, 0.24);
+  if (a.lift) c.translate(0, -a.lift);
   if (player) {
     c.translate(0, -g.h * 0.42);
+    if (!g.opts.motion) {
+      c.translate(
+        0,
+        -0.45 * abs(g.lean) - 0.38 * sin((Math.PI * g.mini) / 0.55),
+      );
+      c.rotate(-g.lean * 0.53);
+      if (g.flipping) {
+        c.translate(0, -0.72);
+        c.rotate(g.roll * Math.PI * 2);
+        c.translate(0, 0.72);
+      }
+    }
     c.scale(1, [1, 0.915, 1.1, 1.06, 0.82][g.car]);
     if (!g.opts.motion)
       c.rotate(

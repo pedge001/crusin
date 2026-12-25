@@ -2,6 +2,10 @@
 
 Choose **Play Game** to open track selection. All four routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
+## Arcade driving • 4.9.0
+
+Double-tap Gas within a quarter second for a wheelie. Do it in the last 0.85 seconds before a marked jump at 85 mph or more for a backflip. Straighten out before landing to earn 36 boost. Hold drift and steer hard above 72 mph, then unwind on the road for 16 boost. Large rear impacts can pop rivals into the air. Guardrails kick the car back toward the road. Reduced motion keeps stunt rewards while steadying the camera.
+
 ## Track design • 4.8.0
 
 Look for amber takeoff lights as the road crests. On Rainforest Run, line up as four lanes narrow to two and carry at least 72 mph across the broken Willamette trestle. The four courses now have banked curves, longer views from the peaks and steeper descents.

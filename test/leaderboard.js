@@ -66,6 +66,9 @@ async function run() {
       await submit({ ...data, log: log.slice(0, -1) }, 400);
       await submit({ ...data, log: [...log, 257] }, 400);
       await submit({ ...data, log: [-1, ...log.slice(1)] }, 400);
+      await submit({ ...data, log: [272, ...log.slice(1)] }, 400);
+      await submit({ ...data, log: [544, ...log.slice(1)] }, 400);
+      await submit({ ...data, log: log.map((b) => b | 16) }, 200);
       await submit(
         { ...data, opts: { ...opts, car: Rush.garage.length } },
         400,

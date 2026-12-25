@@ -1,5 +1,5 @@
-import { roadsideParts } from "./roadside.js?v=rush4.8.0";
-import * as T from "./engine.js?v=rush4.8.0";
+import { roadsideParts } from "./roadside.js?v=rush4.9.0";
+import * as T from "./engine.js?v=rush4.9.0";
 
 // Light-space depth from cars, scenery and alpha-tested tree silhouettes.
 // The road is on its own layer and only receives the projected shadow.
@@ -140,7 +140,9 @@ export function present(gl, scene, cam, g, scale) {
         : 0.33;
   uniforms.amount.value = g.opts.motion
     ? 0
-    : Math.max(0, g.v - 29) * 0.00015 + (g.nitro ? 0.004 : 0);
+    : Math.max(0, g.v - 29) * 0.00015 +
+      Math.max(0, g.v - 62.6) * 0.00036 +
+      (g.nitro ? 0.004 : 0);
   uniforms.aspect.value = cam.aspect;
   sun.set(-0.74, 0.146, -1).add(cam.position).project(cam);
   uniforms.sun.value.set(0.5 + sun.x * 0.5, 0.5 + sun.y * 0.5);

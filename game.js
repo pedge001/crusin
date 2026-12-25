@@ -1,4 +1,4 @@
-import { controller, powertrain } from "./feedback.js?v=rush4.8.0";
+import { controller, powertrain } from "./feedback.js?v=rush4.9.0";
 const rumble = controller();
 let engineState, activePad;
 function silence() {
@@ -10,7 +10,7 @@ window.addEventListener("gamepaddisconnected", () => rumble.stop());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) rumble.stop();
 });
-import { weatherFX } from "./weather.js?v=rush4.8.0";
+import { weatherFX } from "./weather.js?v=rush4.9.0";
 import {
   impactSound,
   startAudio,
@@ -19,7 +19,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush4.8.0";
+} from "./audio.js?v=rush4.9.0";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -101,7 +101,7 @@ const btn = (name, id, minor = false) =>
   name +
   "</button>";
 const help =
-  "← → Steer · ↑ Gas · ↓ Brake · Space Drift · Shift Boost · C Camera · B Look back · R / T Radio · Esc Pause · Hold Backspace to restart";
+  "← → Steer · ↑ Gas · Double-tap for wheelie or backflip before a jump · ↓ Brake · Space Drift · Shift Boost · C Camera · B Look back · R / T Radio · Esc Pause · Hold Backspace to restart";
 function screen(m, heading, html) {
   mode = m;
   panel.hidden = false;
@@ -499,7 +499,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush4.8.0")).render;
+  render = (await import("./lite.js?v=rush4.9.0")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -545,7 +545,7 @@ async function loadRace(isDemo) {
         let timer;
         try {
           const module = await Promise.race([
-            import("./view.js?v=rush4.8.0"),
+            import("./view.js?v=rush4.9.0"),
             new Promise((_, reject) => {
               timer = setTimeout(
                 () => reject(Error("3D loading timed out")),
@@ -1016,7 +1016,7 @@ function input() {
   if (demo) steer = R.clamp(-g.d * 0.45, -1, 1);
   const brake = k.ArrowDown || k.KeyS || buttons[6];
   return (
-    (demo || g.opts.auto || k.ArrowUp || k.KeyW || buttons[7] ? 1 : 0) +
+    (k.ArrowUp || k.KeyW || buttons[7] ? 1 : demo || g.opts.auto ? 17 : 0) +
     (brake ? 2 : 0) +
     (k.Space || buttons[0] ? 4 : 0) +
     (k.ShiftLeft || k.ShiftRight || buttons[2] ? 8 : 0) +
@@ -1092,6 +1092,13 @@ function step(bits) {
       if (param === "flip") announce("ROLL OVER!");
     } else if (msg === "Break") {
       impactSound(param, g.v);
+    } else if (
+      msg.startsWith("Backflip landed") ||
+      msg.startsWith("Balanced!")
+    ) {
+      if (g.compression) impactSound("landing", g.v * g.compression);
+      cue(510, 0.22, 1120);
+      announce(msg, 72);
     } else if (msg === "Clean landing!" || msg === "Hard landing!") {
       impactSound("landing", g.v * g.compression);
       announce(
