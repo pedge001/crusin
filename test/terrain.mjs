@@ -43,11 +43,15 @@ export function checkTerrain(track) {
       s,
       lane ? lane.center + side * lane.half : side * width(s),
     );
-    return new T.Vector3(X, y(s) + (lane?.height || 0), Z);
+    return new T.Vector3(
+      X,
+      R.deckY(s, side * width(s)) + (lane?.height || 0),
+      Z,
+    );
   }
   for (const r of [null, ...R.routes]) {
     for (let s = r?.start || 0; s < (r?.end || R.total); s += 2.5) {
-      if (R === Rush && s >= 7260 && s < 7295) continue;
+      if (R.overWater(s)) continue;
       const a = edge(s, -1, r),
         b = edge(s, 1, r),
         c = edge(s + 2.5, -1, r),

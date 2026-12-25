@@ -1,18 +1,18 @@
-import { apron, forestSection } from "./forest.js?v=rush4.7.2";
+import { apron, forestSection } from "./forest.js?v=rush4.8.0";
 import {
   vegasBlock,
   vegasMaterials,
   vegasLights,
-} from "./vegas.js?v=rush4.7.2";
-import { trails, roadside } from "./effects.js?v=rush4.7.2";
-import { cockpit } from "./cockpit.js?v=rush4.7.2";
-import { plants, foliage } from "./foliage.js?v=rush4.7.2";
+} from "./vegas.js?v=rush4.8.0";
+import { trails, roadside } from "./effects.js?v=rush4.8.0";
+import { cockpit } from "./cockpit.js?v=rush4.8.0";
+import { plants, foliage } from "./foliage.js?v=rush4.8.0";
 const palmLeaves = foliage("palm"),
   fir = foliage("pine"),
   frost = foliage("snow"),
   brush = foliage("brush");
-import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.7.2";
-import * as T from "./engine.js?v=rush4.7.2";
+import { vehicle, vehicleLighting } from "./vehicles.js?v=rush4.8.0";
+import * as T from "./engine.js?v=rush4.8.0";
 import {
   sky,
   lighting,
@@ -20,7 +20,7 @@ import {
   drawWorld,
   surface,
   photos,
-} from "./world.js?v=rush4.7.2";
+} from "./world.js?v=rush4.8.0";
 let vegas = false,
   quiet = false,
   R = Rush,
@@ -28,7 +28,7 @@ let vegas = false,
 let { x, y, width, yaw, lanes, segment, gates, posts, clamp } = Rush;
 const { sin, cos, atan, PI, abs, floor } = Math;
 const scene = new T.Scene(),
-  cam = new T.PerspectiveCamera(65, 1, 0.09, 650);
+  cam = new T.PerspectiveCamera(65, 1, 0.09, 1250);
 const canvas = document.querySelector("canvas");
 const gl = new T.WebGLRenderer({
   canvas,
@@ -1201,15 +1201,28 @@ function chunk(start) {
         pitch = atan((y(s + 5) - y(s)) / 5),
         len = 5.04 / cos(pitch);
       const slab = (d, h, W, H, c, l = len) => {
-        box(c, X + d, Y + h, Z, W, H, l, 0, 0, pitch);
+        const tilt = R.camber(m);
+        const roll = abs(d) <= w + 3.2 ? Math.atan(tilt) : 0;
+        box(
+          c,
+          X + d,
+          Y + h + tilt * clamp(d, -w - 3, w + 3),
+          Z,
+          W,
+          H,
+          l,
+          0,
+          roll,
+          pitch,
+        );
         if (canyon && m > R.bridgeStart) return;
         const items = batches["M" + cube.id].items;
         items[items.length - 1][0].elements[8] = Math.tan(ang) * l;
       };
       const bridge = canyon && s >= R.bridgeStart && s < R.bridgeEnd;
-      const gap = !vegas && !canyon && s >= 7260 && s < 7295,
+      const gap = R.overWater(s),
         tunnel = R.tunnelAt(m);
-      if (!vegas && !canyon && s >= 7245 && s < 7260) {
+      if (R.crossing && s >= R.crossing[0] - 15 && s < R.crossing[0]) {
         for (const f of [-1, 1])
           box(
             0xffb31e,
@@ -1226,23 +1239,25 @@ function chunk(start) {
       }
       // The exposed span is open below the ramp. Close the underside of
       // each approach and give the airborne camera a water surface to see.
-      if (gap && s === 7260) {
-        const level = y(7275) - 6;
-        box(0x26596e, x(7275), level, -7275, 380, 0.4, 98);
+      if (gap && s === R.crossing[0]) {
+        const [takeoff, landing] = R.crossing,
+          centre = (takeoff + landing) / 2;
+        const level = y(centre) - 6;
+        box(0x26596e, x(centre), level, -centre, 380, 0.4, 98);
         for (let i = 1; i <= 250; i++) {
           const n = Math.sin(i * 3.79);
           box(
             i % 5 ? 0x467987 : 0xe7a67c,
-            x(7275) + n * 57,
+            x(centre) + n * 57,
             level + 0.23,
-            -7275 + Math.cos(i * 31) * 25,
+            -centre + Math.cos(i * 31) * 25,
             0.51 + 1.7 * Math.abs(n),
             0.024,
             0.095 + n * 0.045,
           );
         }
-        for (const edge of [7260, 7295]) {
-          const z = edge === 7260 ? edge - 1 : edge + 1;
+        for (const edge of R.crossing) {
+          const z = edge === takeoff ? edge - 1 : edge + 1;
           box(0x514955, x(z), y(edge) - 0.86, -z, 2 * width(z) + 6, 1.53, 2.1);
           for (const f of [-1, 1]) {
             box(0x726169, x(z) + f * 5, y(edge) - 4, -z, 2.4, 8, 2);
@@ -1267,6 +1282,21 @@ function chunk(start) {
           }
         }
       }
+      if (R.jumps.includes(s + 5) || R.jumps.includes(s + 10)) {
+        // Paired takeoff lights and transverse launch bands on the ramp.
+        for (const f of [-1, 1]) {
+          slab(f * w * 0.72, 0.03, w * 0.46, 0.035, 0xf6ad24, 0.65);
+          light(
+            X + f * (w + 0.34),
+            R.deckY(m, f * w) + 0.68,
+            Z,
+            0.2,
+            0.18,
+            3,
+            0xff9324,
+          );
+        }
+      }
       if (!gap) {
         for (let f of [-1, 1]) {
           slab(
@@ -1282,11 +1312,19 @@ function chunk(start) {
           ) {
             slab(f * (w + 2.65), 0.63, 0.11, 0.32, 0x85838a);
             slab(f * (w + 2.65), 0.81, 0.14, 0.05, 0xb0a696);
-            box(0x514d50, X + f * (w + 2.7), Y + 0.36, Z, 0.12, 0.78, 0.14);
+            box(
+              0x514d50,
+              X + f * (w + 2.7),
+              Y + R.camber(m) * f * (w + 2.7) + 0.36,
+              Z,
+              0.12,
+              0.78,
+              0.14,
+            );
             if (s % 10 === 0)
               light(
                 X + f * (w + 2.52),
-                Y + 0.71,
+                Y + R.camber(m) * f * (w + 2.52) + 0.71,
                 Z,
                 0.13,
                 0.09,
@@ -1760,6 +1798,12 @@ let details = [];
 function buildDetails() {
   current = [];
   const detail = group(() => {
+    if (R.pnwTrack) {
+      sign(2860, 0, 6.4, 10, 1.46, "BRIDGE OUT   •   72 MPH", "#953d16");
+      for (const f of [-1, 1])
+        box(0x655040, x(2860) + f * 8, y(2860) + 3.3, -2860, 0.3, 6.9, 0.3);
+      box(0x51453e, x(2860), y(2860) + 6.6, -2860.25, 16.3, 0.34, 0.3);
+    }
     for (const [s, msg] of R.pnwTrack
       ? [
           [60, "CANNON BEACH"],
@@ -1999,7 +2043,7 @@ export function render(g, view, look, intro, ghost) {
   if (phantom.visible) {
     phantom.position.set(
       x(ghost.s) + ghost.d,
-      R.roadY(ghost) + ghost.h,
+      R.roadY(ghost) + R.camber(ghost.s) * ghost.d + ghost.h,
       -ghost.s,
     );
     phantom.rotation.y = -yaw(ghost.s);
@@ -2063,6 +2107,14 @@ export function render(g, view, look, intro, ghost) {
     scene.fog.near = 90 - density * 61;
     scene.fog.far = 430 - density * 213 - climate.intensity * 38;
   }
+  // Stream a longer approach on unobstructed descents only.
+  const vista =
+    !tunnel &&
+    !look &&
+    !climate.fog &&
+    !climate.dust &&
+    R.jumps.some((j) => s >= j - 100 && s < j + 330);
+  if (vista) scene.fog.far = Math.max(scene.fog.far, scale > 0.7 ? 830 : 540);
   sun.intensity = tunnel ? 0.35 : 2.25 - phase * 1.97;
   fill.intensity = tunnel ? 0.88 : 1.39 - phase * (o.bright ? 0.29 : 0.95);
   if (g.route && tunnel) {
@@ -2100,10 +2152,11 @@ export function render(g, view, look, intro, ghost) {
   wildlife(g);
   lamps(g, climate, tunnel);
   const base = floor(s / 200) * 200;
-  for (let z = base - 400; z <= base + 400; z += 200)
+  const ahead = vista ? (scale > 0.7 ? 1000 : 600) : 400;
+  for (let z = base - 400; z <= base + ahead; z += 200)
     if (!chunks.has(z)) chunk(z);
   for (const [k, arr] of chunks)
-    if (abs(base - k) > 400) {
+    if (k < base - 400 || k > base + ahead) {
       dispose(arr);
       chunks.delete(k);
     }
@@ -2195,11 +2248,19 @@ export function render(g, view, look, intro, ghost) {
       abs((x(z) + car.d - X) * cos(a) + behind * sin(a)) < 1.7;
     obj.visible = !obstructs;
     obj.scale.z = car.limo ? 1.24 : 1;
-    obj.position.set(x(z) + car.d, R.roadY(car), -z);
+    const lift = R.overWater(z)
+      ? Math.sin((PI * (z - R.crossing[0])) / (R.crossing[1] - R.crossing[0])) *
+        1.1
+      : 0;
+    obj.position.set(
+      x(z) + car.d,
+      R.roadY(car) + R.camber(z) * car.d + lift,
+      -z,
+    );
     obj.rotation.set(
       atan((R.roadY(car, z + 4) - R.roadY(car)) / 4),
       -R.roadYaw(car) + (car.fixed ? car.parkAngle : car.v < 0 ? PI : 0),
-      0,
+      atan(R.camber(z)),
       "YXZ",
     );
     wrap(obj);
@@ -2221,7 +2282,10 @@ export function render(g, view, look, intro, ghost) {
   player.visible = view !== 2 && !look;
   player.position.set(
     X,
-    Y + g.h + (g.effect === "flip" ? sin((spin * Math.PI) / 1.5) * 0.97 : 0),
+    Y +
+      R.camber(s) * D +
+      g.h +
+      (g.effect === "flip" ? sin((spin * Math.PI) / 1.5) * 0.97 : 0),
     -s,
   );
   player.rotation.set(
@@ -2229,7 +2293,12 @@ export function render(g, view, look, intro, ghost) {
       ? g.pitch
       : atan((R.roadY(g, s + 4) - Y) / 4) + (g.mini ? 0.19 : 0),
     -a - R.bodyAngle(g, spin),
-    g.effect === "flip" ? spin * 4.19 * g.damageSide : o.motion ? 0 : g.bank,
+    atan(R.camber(s)) +
+      (g.effect === "flip"
+        ? spin * 4.19 * g.damageSide
+        : o.motion
+          ? 0
+          : g.bank),
     "YXZ",
   );
   wrap(player);
@@ -2253,6 +2322,7 @@ export function render(g, view, look, intro, ghost) {
   cam.position.set(
     X - dist * sin(a) + intro * 12,
     Y +
+      R.camber(s) * D +
       height +
       (R.pnwTrack && !o.motion && g.nw.vista > g.t
         ? 1.45 * sin((PI * (g.nw.vista - g.t)) / 180)
@@ -2289,6 +2359,7 @@ export function render(g, view, look, intro, ghost) {
       tz,
     );
   }
+  if (!o.motion) cam.rotateZ(0.38 * atan(R.camber(s)));
   const drama =
     o.motion || view === 2 || look ? 0 : Math.max(0, (g.impact - 0.38) / 0.62);
   if (drama > 0) {

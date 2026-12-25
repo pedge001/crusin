@@ -2,6 +2,10 @@
 
 Choose **Play Game** to open track selection. All four routes are unlocked. Choose a route and then a car, or select Race options to adjust radio, tilt or rendering before choosing a route. Each track has separate standard, assisted and daily times and personal ghosts.
 
+## Track design • 4.8.0
+
+Look for amber takeoff lights as the road crests. On Rainforest Run, line up as four lanes narrow to two and carry at least 72 mph across the broken Willamette trestle. The four courses now have banked curves, longer views from the peaks and steeper descents.
+
 ## Rainforest Run • 4.7.0
 
 After the lift bridge, follow the sweeping turns into Seattle. The final quarter has ten alternating bends, with an 80-metre straight to the finish. All five cars turn up to 24% harder at full steering on this course. Small corrections still work in the rain.

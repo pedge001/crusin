@@ -1,6 +1,6 @@
-import { apron, forestSection } from "./forest.js?v=rush4.7.2";
-import { shadows, shadowPass, present } from "./effects.js?v=rush4.7.2";
-import * as T from "./engine.js?v=rush4.7.2";
+import { apron, forestSection } from "./forest.js?v=rush4.8.0";
+import { shadows, shadowPass, present } from "./effects.js?v=rush4.8.0";
+import * as T from "./engine.js?v=rush4.8.0";
 const load = new T.TextureLoader();
 export const photos = Object.fromEntries(
   [
@@ -13,7 +13,7 @@ export const photos = Object.fromEntries(
     "finish",
     "memorial",
     "hero",
-  ].map((id) => [id, load.load(id + ".webp?v=rush4.7.2")]),
+  ].map((id) => [id, load.load(id + ".webp?v=rush4.8.0")]),
 );
 // Independent channels for aggregate, ripples and surface roughness.
 const tile = document.createElement("canvas");
@@ -51,7 +51,7 @@ const U = {
   urban: { value: 0 },
 };
 export const sky = new T.Mesh(
-  new T.SphereGeometry(535, 48, 28),
+  new T.SphereGeometry(1100, 48, 28),
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -198,13 +198,13 @@ export function pavement(R, start) {
     indices = [],
     stations = [];
   for (let s = start; s < start + 200; s += 2.5) {
-    if (!R.canyonTrack && s >= 7260 && s < 7295) continue;
+    if (R.overWater(s)) continue;
     const i = points.length / 3;
     for (const m of [s, s + 2.5])
       for (const sign of [-1, 1]) {
         const w = R.width(m);
         const [X, Z] = R.world(m, w * sign);
-        points.push(X, R.y(m), Z);
+        points.push(X, R.deckY(m, w * sign), Z);
         stations.push(m);
         path.push(sign * w, w, R.lanes(s), 0);
       }
@@ -364,7 +364,11 @@ export function drawWorld(gl, scene, cam, R, g, scale) {
   ) {
     const w = Math.round(Math.min(innerWidth, 960) * scale * 0.8);
     target.setSize(w, Math.max(1, Math.round(w / cam.aspect)));
-    up.set(0, 1, (R.roadY(g, s + 4) - R.roadY(g, s - 4)) / 8).normalize();
+    up.set(
+      -R.camber(s),
+      1,
+      (R.roadY(g, s + 4) - R.roadY(g, s - 4)) / 8,
+    ).normalize();
     const [X, Z] = R.world(s);
     point.set(X, R.roadY(g), Z);
     reflected.projectionMatrix.copy(cam.projectionMatrix);

@@ -1,4 +1,4 @@
-import { controller, powertrain } from "./feedback.js?v=rush4.7.2";
+import { controller, powertrain } from "./feedback.js?v=rush4.8.0";
 const rumble = controller();
 let engineState, activePad;
 function silence() {
@@ -10,7 +10,7 @@ window.addEventListener("gamepaddisconnected", () => rumble.stop());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) rumble.stop();
 });
-import { weatherFX } from "./weather.js?v=rush4.7.2";
+import { weatherFX } from "./weather.js?v=rush4.8.0";
 import {
   impactSound,
   startAudio,
@@ -19,7 +19,7 @@ import {
   speak,
   rev,
   stations,
-} from "./audio.js?v=rush4.7.2";
+} from "./audio.js?v=rush4.8.0";
 const $ = (q) => document.querySelector(q),
   panel = $("section"),
   hud = $("#hud"),
@@ -499,7 +499,7 @@ function loadingError(err) {
 }
 async function useLite() {
   lite = true;
-  render = (await import("./lite.js?v=rush4.7.2")).render;
+  render = (await import("./lite.js?v=rush4.8.0")).render;
 }
 async function start(isDemo = false) {
   try {
@@ -545,7 +545,7 @@ async function loadRace(isDemo) {
         let timer;
         try {
           const module = await Promise.race([
-            import("./view.js?v=rush4.7.2"),
+            import("./view.js?v=rush4.8.0"),
             new Promise((_, reject) => {
               timer = setTimeout(
                 () => reject(Error("3D loading timed out")),

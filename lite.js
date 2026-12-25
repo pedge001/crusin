@@ -1,5 +1,5 @@
-import { apron, forestSection } from "./forest.js?v=rush4.7.2";
-import { roadsideParts } from "./roadside.js?v=rush4.7.2";
+import { apron, forestSection } from "./forest.js?v=rush4.8.0";
+import { roadsideParts } from "./roadside.js?v=rush4.8.0";
 // Canvas renderer for browsers without a usable WebGL context.
 // All race state, controls, collisions and scores still come from sim.js.
 
@@ -302,16 +302,17 @@ export function render(g, view, look, intro, ghost) {
       j = segment(z),
       u = floor(z);
     function strip(l, r, color) {
+      const bank = abs(l) < 40 && abs(r) < 40 ? R.camber(z) * dir : 0;
       poly(
         color,
         A + l * t,
-        B - 1,
+        B - 1 - l * t * bank,
         A + r * t,
-        B - 1,
+        B - 1 - r * t * bank,
         X + r * k,
-        Y,
+        Y - r * k * bank,
         X + l * k,
-        Y,
+        Y - l * k * bank,
       );
     }
     const route = pnw
@@ -322,7 +323,7 @@ export function render(g, view, look, intro, ghost) {
       strip(-380, 380, j === 5 ? "#15223c" : "#344e41");
       if (river) strip(-380, -w, "#27607a");
     }
-    if (!(!canyon && z >= 7260 && z < 7295)) {
+    if (!R.overWater(z)) {
       strip(
         -w - 3,
         w + 3,
@@ -348,6 +349,8 @@ export function render(g, view, look, intro, ghost) {
             u % 8 < 4 ? "#ea8240" : "#fff4d1",
           );
       }
+      if (R.jumps.some((jump) => jump - u > 0 && jump - u <= 10 && u % 4 === 0))
+        strip(-w, w, "#ffba27");
       if (u % 10 < 4)
         for (let lane = 1; lane < n; lane++) {
           const d = w * ((2 * lane) / n - 1);
@@ -755,7 +758,12 @@ export function render(g, view, look, intro, ghost) {
     });
   }
   for (const a of [...g.rivals, ...g.traffic, ...R.parking, R.patrol])
-    add(a.s, a.d, () => vehicle(a, g, look), R.roadY(a) - y(a.s));
+    add(
+      a.s,
+      a.d,
+      () => vehicle(a, g, look),
+      R.roadY(a) - y(a.s) + R.camber(a.s) * a.d,
+    );
   for (const a of g.debris)
     add(a.s, a.d, () =>
       a.type === "log"
@@ -842,6 +850,8 @@ export function render(g, view, look, intro, ghost) {
     c.save();
     c.translate(C, horizon + height * k);
     c.scale(k, k);
+    c.translate(0, -R.camber(s) * g.d);
+    c.rotate(-Math.atan(R.camber(s)));
     vehicle(g, g, false);
     c.restore();
   }

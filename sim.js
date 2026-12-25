@@ -178,9 +178,14 @@ function makeTrack(id) {
       if (s >= segments[i]) return i;
     return 0;
   }
+  // The four-lane approach funnels onto the two-lane Willamette trestle.
+  const throat = (s) =>
+    smooth(hill(s, 2900, 2990)) * (1 - smooth(hill(s, 3150, 3260)));
   const lanes = (s) =>
     pnw
-      ? [3, 3, 4, 2, 4, 3][segment(s)]
+      ? s >= 2950 && s < 3200
+        ? 2
+        : [3, 3, 4, 2, 4, 3][segment(s)]
       : vegas
         ? s < 390
           ? 2
@@ -200,6 +205,7 @@ function makeTrack(id) {
     if (pnw)
       return (
         6.1 -
+        2.95 * throat(s) -
         0.4 * hill(s, 1050, 1150) +
         1.7 * hill(s, 2250, 2350) -
         2.55 * hill(s, 3340, 3460) +
@@ -306,13 +312,41 @@ function makeTrack(id) {
   function hill(s, a, b) {
     return clamp((s - a) / (b - a), 0, 1);
   }
+  // Ease into each climb, with a longer falling side for sight lines.
+  function ridge(s, a, crest, end, height, shoulder = crest) {
+    if (s <= a || s >= end) return 0;
+    return (
+      height *
+      smooth(
+        s < crest
+          ? (s - a) / (crest - a)
+          : min(1, (end - s) / (end - shoulder)),
+      )
+    );
+  }
+  // Keep desert engine load tied to the original surveyed grade.
+  // The exaggerated skyline affects sight lines and airborne trajectories.
   function y(s) {
+    return (
+      driveElevation(s) +
+      (vegas
+        ? ridge(s, 850, 1410, 2180, 38, 1580) +
+          ridge(s, 3240, 3820, 4320, 25, 4000)
+        : canyon
+          ? ridge(s, 2710, 3320, 4170, 42, 3780)
+          : 0)
+    );
+  }
+  function driveElevation(s) {
     if (pnw)
       return (
+        ridge(s, 65, 565, 1080, 38) +
+        ridge(s, 1625, 1880, 2300, 29) +
+        ridge(s, 3990, 4150, 4620, 19) +
         2 * sin(s / 123) * (1 - hill(s, 4300, 4590)) +
         39 * (hill(s, 960, 1680) - hill(s, 1850, 2680)) +
         31 * (hill(s, 3210, 3730) - hill(s, 4110, 4650)) +
-        6 * (hill(s, 2860, 3050) - hill(s, 3050, 3230))
+        10 * (hill(s, 2860, 3050) - hill(s, 3050, 3230))
       );
     if (vegas)
       return (
@@ -337,6 +371,8 @@ function makeTrack(id) {
       );
 
     return (
+      ridge(s, 1950, 2660, 3570, 46) +
+      ridge(s, 4690, 5620, 6710, 52) +
       3 * sin(s / 175) +
       35 * (hill(s, 1920, 2660) - hill(s, 2660, 3050)) +
       68 * (hill(s, 4750, 5620) - hill(s, 5620, 6290)) +
@@ -344,6 +380,42 @@ function makeTrack(id) {
       1.4 * (hill(s, 7245, 7260) - hill(s, 7260, 7295))
     );
   }
+  const crossing = pnw ? [3050, 3065] : !hard ? [7260, 7295] : null;
+  const overWater = (s) => !!crossing && s >= crossing[0] && s < crossing[1];
+  const banks = pnw
+    ? [
+        [600, 1020],
+        [2620, 2890],
+        [4030, 4570],
+        [6030, 6570],
+      ]
+    : vegas
+      ? [
+          [490, 890],
+          [1580, 2200],
+          [3550, 4260],
+        ]
+      : canyon
+        ? [
+            [2470, 2980],
+            [3360, 3950],
+            [5350, 6320],
+          ]
+        : [
+            [1940, 2530],
+            [2980, 3750],
+            [5760, 6500],
+            [9480, 10540],
+          ];
+  function camber(s) {
+    for (const [a, b] of banks)
+      if (s > a && s < b) {
+        const fade = smooth(min(1, (s - a) / 65, (b - s) / 65));
+        return fade * clamp((yaw(s - 25) - yaw(s + 25)) * 0.86, -0.135, 0.135);
+      }
+    return 0;
+  }
+  const deckY = (s, d = 0) => y(s) + camber(s) * d;
   const yaw = (s) => Math.atan((x(s + 2) - x(s - 2)) / 4);
   // The simulation uses distance and lateral offset. Wrap the bridge deck
   // around one turn, joining the approach and exit on a shared tangent.
@@ -409,7 +481,9 @@ function makeTrack(id) {
     },
   );
   const cuts = routes.map((r) => [r.start, r.end, r.side]);
-  const smooth = (u) => u * u * (3 - 2 * u);
+  function smooth(u) {
+    return u * u * (3 - 2 * u);
+  }
   function forkAt(s) {
     return routes.find((r) => s >= r.start && s < r.end);
   }
@@ -1770,7 +1844,11 @@ function makeTrack(id) {
     }
     g.prev = bits;
     const climate = hard ? weather(g) : null;
-    const grade = hard || g.route ? (roadY(g, g.s + 8) - roadY(g)) / 8 : 0;
+    const grade = g.route
+      ? (roadY(g, g.s + 8) - roadY(g)) / 8
+      : hard
+        ? (driveElevation(g.s + 8) - driveElevation(g.s)) / 8
+        : 0;
     const grip =
       pnw || vegas
         ? climate.grip
@@ -2007,18 +2085,22 @@ function makeTrack(id) {
       g.d = Math.sign(g.d) * (w + 0.55);
     }
     // Ballistic motion in world height, with the moving road as the landing surface.
+    if (pnw && old < 2820 && g.s >= 2820) emit("Bridge out • 72 mph");
     const slope = cut
       ? (roadY(g, g.s + 2) - roadY(g, g.s - 2)) / 4
       : slopeAt(g.s);
-    if (!g.flight && (!g.spin || (!hard && old < 7260 && g.s >= 7260))) {
+    if (
+      !g.flight &&
+      (!g.spin || (crossing && old < crossing[0] && g.s >= crossing[0]))
+    ) {
       const lip = cut
         ? cut.jump && old < cut.start + 205 && g.s >= cut.start + 205
         : jumps.find((z) => old < z && g.s >= z);
       const rise = (roadY(g, old) - roadY(g, old - 5)) / 5;
       const crest = (rise - slope) * g.v;
-      if (lip === 7260 && g.v < 40) {
+      if (crossing && lip === crossing[0] && g.v < (pnw ? 32 : 40)) {
         crash("flip", 0);
-        g.s = 7297;
+        g.s = crossing[1] + 2;
         g.h = 0;
         g.flight = 0;
         g.vertical = 0;
@@ -2413,6 +2495,10 @@ function makeTrack(id) {
   }
   return {
     garage,
+    crossing,
+    overWater,
+    camber,
+    deckY,
     world,
     bridgeAngle,
     bridgeStart,
@@ -2431,7 +2517,7 @@ function makeTrack(id) {
     props,
     draftReady,
     rocks,
-    version: pnw ? 6 : vegas ? 7 : canyon ? 8 : 10,
+    version: pnw ? 7 : vegas ? 8 : canyon ? 9 : 11,
     create,
     total,
     canyonTrack: canyon,
